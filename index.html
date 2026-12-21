@@ -3,406 +3,60 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Alpha v4 — Discipline • Wealth • Mastery</title>
-  <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#d4af37" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Alpha" />
+  <title>Alpha</title>
   <style>
-    :root {
-      --bg: #0b0b0e;
-      --panel: #131519;
-      --panel-2: #191c22;
-      --gold: #d4af37;
-      --gold-soft: rgba(212, 175, 55, 0.14);
-      --text: #f3f4f6;
-      --muted: #9ca3af;
-      --border: rgba(255, 255, 255, 0.1);
-      --ok: #22c55e;
-      --warn: #ef4444;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px;
-      background: rgba(11, 11, 14, 0.92);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-    }
-    .brand-title {
-      font-size: 22px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      color: var(--gold);
-    }
-    .brand-sub {
-      font-size: 11px;
-      letter-spacing: 0.12em;
-      color: var(--muted);
-      text-transform: uppercase;
-    }
-    .stats {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 6px;
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 5px 12px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      background: var(--panel);
-    }
-    .pill.gold {
-      color: var(--gold);
-      border-color: rgba(212, 175, 55, 0.4);
-      background: var(--gold-soft);
-    }
-    .pill.ok {
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.35);
-      background: rgba(34, 197, 94, 0.12);
-    }
-    main {
-      max-width: 760px;
-      margin: 0 auto;
-      padding: 14px 14px calc(120px + env(safe-area-inset-bottom));
-    }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      margin-bottom: 14px;
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .muted { color: var(--muted); font-size: 13px; }
-    .badge {
-      padding: 6px 10px;
-      border-radius: 10px;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-    }
-    .badge.verified {
-      color: var(--gold);
-      border-color: rgba(212, 175, 55, 0.45);
-    }
-    .badge.live {
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.4);
-    }
-    .post-text {
-      margin: 12px 0 10px;
-      font-size: 16px;
-      line-height: 1.45;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 10px 0;
-    }
-    button, input, select, textarea {
-      font: inherit;
-      color: var(--text);
-    }
-    button {
-      cursor: pointer;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-      padding: 9px 13px;
-      font-weight: 600;
-    }
-    button.primary {
-      background: var(--gold);
-      color: #0b0b0e;
-      border-color: var(--gold);
-      font-weight: 800;
-    }
-    .comments {
-      margin-top: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .comment-item {
-      font-size: 14px;
-      color: var(--muted);
-    }
-    .comment-form {
-      display: flex;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    input, select, textarea {
-      width: 100%;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-    }
-    .comment-form input { flex: 1; }
-    .comment-form button { width: auto; flex-shrink: 0; }
-    .stack { display: flex; flex-direction: column; gap: 10px; }
-    nav.bottom-nav {
-      position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 30;
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      background: rgba(19, 21, 25, 0.96);
-      backdrop-filter: blur(12px);
-      border-top: 1px solid var(--border);
-      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
-    }
-    nav.bottom-nav button {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      padding: 8px 4px;
-      font-size: 13px;
-    }
-    nav.bottom-nav button.active {
-      color: var(--gold);
-      background: var(--gold-soft);
-    }
+    body{margin:0;background:#0b0b0e;color:#f3f4f6;font-family:-apple-system,sans-serif}
+    header{position:sticky;top:0;display:flex;justify-content:space-between;padding:14px;background:#131519;border-bottom:1px solid #2a2d35}
+    .gold{color:#d4af37;font-weight:800}
+    main{max-width:760px;margin:0 auto;padding:14px 14px 120px}
+    .card{background:#131519;border:1px solid #2a2d35;border-radius:12px;padding:14px;margin-bottom:12px}
+    nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:#131519;border-top:1px solid #2a2d35;padding:8px 4px calc(8px + env(safe-area-inset-bottom))}
+    nav button{background:none;border:0;color:#9ca3af;padding:10px 2px;font-size:12px}
+    nav button.active{color:#d4af37;font-weight:700}
+    button,input,textarea{font:inherit;color:#f3f4f6;background:#191c22;border:1px solid #2a2d35;border-radius:8px;padding:9px 12px}
+    .stack{display:flex;flex-direction:column;gap:10px}
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <div class="brand-title">ALPHA</div>
-      <div class="brand-sub">Discipline • Wealth • Mastery</div>
-    </div>
-    <div class="stats">
-      <span class="pill ok" id="realRate">98% Real</span>
-      <span class="pill gold" id="apBalance">1,250 AP</span>
-    </div>
+    <div><div class="gold">ALPHA</div><small style="color:#9ca3af">Discipline • Wealth • Mastery</small></div>
+    <div class="gold" id="ap">1,250 AP</div>
   </header>
-
   <main id="app"></main>
-
-  <nav class="bottom-nav">
+  <nav id="nav">
     <button type="button" data-tab="achievements" class="active">Achievements</button>
     <button type="button" data-tab="post">Post</button>
     <button type="button" data-tab="live">Live</button>
     <button type="button" data-tab="chat">Chat</button>
     <button type="button" data-tab="challenges">Challenges</button>
   </nav>
-
   <script>
-    const STORAGE_KEY = "alpha_v6_en_state";
-    const defaultState = {
-      tab: "achievements",
-      ap: 1250,
-      posts: [
-        {
-          id: 1,
-          author: "Klevis Drakonel",
-          when: "Today • 08:15",
-          status: "VERIFIED PROOF",
-          badgeClass: "verified",
-          text: "50 minutes strength training + 30 minutes walk. Discipline always wins.",
-          category: "Gym",
-          views: 180,
-          shares: 6,
-          fires: 24,
-          real: 19,
-          fake: 0,
-          comments: ["Respect brother!"]
-        },
-        {
-          id: 2,
-          author: "Elena M.",
-          when: "Today • 11:40",
-          status: "LIVE PROVEN",
-          badgeClass: "live",
-          text: "Closed the monthly budget and allocated 25% to long-term investing.",
-          category: "Finance",
-          views: 240,
-          shares: 9,
-          fires: 31,
-          real: 27,
-          fake: 1,
-          comments: ["Great example."]
-        }
-      ],
-      chat: [
-        { author: "Klevis Drakonel", text: "Evening check-in: stay consistent." },
-        { author: "Elena M.", text: "Daily targets done." }
-      ]
-    };
-
-    function cloneDefault() {
-      return JSON.parse(JSON.stringify(defaultState));
-    }
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return cloneDefault();
-        const parsed = JSON.parse(raw);
-        return {
-          ...cloneDefault(),
-          ...parsed,
-          posts: Array.isArray(parsed.posts) ? parsed.posts : cloneDefault().posts,
-          chat: Array.isArray(parsed.chat) ? parsed.chat : cloneDefault().chat
-        };
-      } catch (e) {
-        return cloneDefault();
-      }
-    }
-
-    let state = loadState();
-
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (e) {}
-    }
-
-    function computeRealRate() {
-      const totals = state.posts.reduce((acc, p) => {
-        acc.real += Number(p.real || 0);
-        acc.fake += Number(p.fake || 0);
-        return acc;
-      }, { real: 0, fake: 0 });
-      const denom = totals.real + totals.fake;
-      return denom ? Math.round((totals.real / denom) * 100) : 98;
-    }
-
-    function renderHeader() {
-      const apEl = document.getElementById("apBalance");
-      const realEl = document.getElementById("realRate");
-      if (apEl) apEl.textContent = `${Number(state.ap || 0).toLocaleString()} AP`;
-      if (realEl) realEl.textContent = `${computeRealRate()}% Real`;
-      document.querySelectorAll("nav.bottom-nav button").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.tab === state.tab);
-      });
-    }
-
+    let tab = "achievements", ap = 1250;
+    const posts = [
+      { author: "Klevis Drakonel", text: "50 min training + 30 min walk." },
+      { author: "Elena M.", text: "Monthly budget closed." }
+    ];
+    const chat = ["Evening check-in: stay consistent."];
     function render() {
-      renderHeader();
+      document.getElementById("ap").textContent = ap.toLocaleString() + " AP";
+      document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
       const app = document.getElementById("app");
-      if (!app) return;
-
-      if (state.tab === "achievements") {
-        app.innerHTML = state.posts.map((p) => `
-          <article class="card">
-            <div class="row">
-              <div><strong>${p.author}</strong> <span class="muted">• ${p.when}</span></div>
-              <span class="badge ${p.badgeClass}">${p.status}</span>
-            </div>
-            <p class="post-text">${p.text}</p>
-            <div class="muted">Category: ${p.category} • ${p.views} views • ${p.shares} shares</div>
-            <div class="actions">
-              <button type="button" onclick="reactPost(${p.id}, 'fires')">🔥 ${p.fires}</button>
-              <button type="button" onclick="reactPost(${p.id}, 'real')">✓ Real (${p.real})</button>
-              <button type="button" onclick="reactPost(${p.id}, 'fake')">⚠ Fake (${p.fake})</button>
-              <button type="button" onclick="sharePost(${p.id})">↗ Share</button>
-            </div>
-            <div class="comments">
-              ${(p.comments || []).map((c) => `<div class="comment-item">• ${c}</div>`).join("")}
-            </div>
-            <form class="comment-form" onsubmit="addComment(event, ${p.id})">
-              <input name="comment" placeholder="Write a comment (+10 AP)..." required />
-              <button type="submit">Send</button>
-            </form>
-          </article>
-        `).join("");
-      } else if (state.tab === "post") {
-        app.innerHTML = `
-          <form class="card stack" onsubmit="createPost(event)">
-            <h3 style="margin:0;">New Proof Post</h3>
-            <input name="author" value="Klevis Drakonel" required />
-            <select name="category">
-              <option value="Gym">Gym</option>
-              <option value="Finance">Finance</option>
-              <option value="Mindset">Mindset</option>
-            </select>
-            <textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea>
-            <button class="primary" type="submit">Publish (+50 AP)</button>
-          </form>
-        `;
-      } else if (state.tab === "live") {
-        app.innerHTML = `
-          <div class="card stack">
-            <div class="row">
-              <h3 style="margin:0;">Live Proof Sessions</h3>
-              <span class="badge live">LIVE PROVEN</span>
-            </div>
-            <p class="muted">No active broadcast right now. Start a check-in from the Post tab to log proof.</p>
-          </div>
-        `;
-      } else if (state.tab === "chat") {
-        app.innerHTML = `
-          <div class="card stack">
-            <h3 style="margin:0;">Members Chat</h3>
-            ${state.chat.map((m) => `<div class="comment-item"><strong>${m.author}:</strong>${m.text}</div>`).join("")}
-            <form class="comment-form" onsubmit="sendChat(event)">
-              <input name="msg" placeholder="Type a message..." required />
-              <button type="submit">Send</button>
-            </form>
-          </div>
-        `;
+      if (tab === "achievements") {
+        app.innerHTML = posts.map(p => `<div class="card"><strong>${p.author}</strong><p>${p.text}</p></div>`).join("");
+      } else if (tab === "post") {
+        app.innerHTML = `<form class="card stack" id="f"><textarea id="t" rows="3" placeholder="Write proof..." required></textarea><button type="submit">Publish (+50 AP)</button></form>`;
+        document.getElementById("f").onsubmit = e => { e.preventDefault(); posts.unshift({ author: "Klevis Drakonel", text: document.getElementById("t").value }); ap += 50; tab = "achievements"; render(); };
+      } else if (tab === "live") {
+        app.innerHTML = `<div class="card"><strong>Live Proof</strong><p style="color:#9ca3af">No active broadcast right now.</p></div>`;
+      } else if (tab === "chat") {
+        app.innerHTML = `<div class="card stack">${chat.map(m => `<div class="card">${m}</div>`).join("")}<form style="display:flex;gap:8px" id="cf"><input id="cm" placeholder="Message..." required style="flex:1"><button type="submit">Send</button></form></div>`;
+        document.getElementById("cf").onsubmit = e => { e.preventDefault(); chat.push(document.getElementById("cm").value); render(); };
       } else {
-        app.innerHTML = `
-          <div class="card stack">
-            <h3 style="margin:0;">Active Challenges</h3>
-            <div class="row"><span>30-Day Training Streak</span><span class="pill gold">+300 AP</span></div>
-            <div class="row"><span>Zero Impulse Spending Week</span><span class="pill gold">+200 AP</span></div>
-            <div class="row"><span>Daily Reading & Notes</span><span class="pill gold">+150 AP</span></div>
-          </div>
-        `;
+        app.innerHTML = `<div class="card"><strong>Challenges</strong><p>30-Day Training Streak (+300 AP)</p></div>`;
       }
     }
-
-    function reactPost(id, field) {
-      const post = state.posts.find((p) => p.id === id);
-      if (!post) return;
-      post[field] = Number(post[field] || 0) + 1;
-      state.ap = Number(state.ap || 0) + 5;
-      saveState();
-      render();
-    }
-
-    function sharePost(id) {
-      const post = state.posts.find((p) => p.id === id);
-      if (!post) return;
-      post.shares = Number(post.shares || 0) + 1;
-      saveState();
-      render();
-    }
-
-    function addComment(e, id) {
-      e.preventDefault();
-      const val = e.target.elements.comment.value.trim
+    document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; render(); }));
+    render();
+  </script>
+</body>
+</html>
