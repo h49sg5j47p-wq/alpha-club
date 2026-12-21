@@ -52,11 +52,40 @@
       color: var(--muted);
       text-transform: uppercase;
     }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     .stats {
       display: flex;
       flex-direction: column;
       align-items: flex-end;
       gap: 6px;
+    }
+    .bell-btn {
+      position: relative;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      font-size: 16px;
+    }
+    .bell-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #0b0b0e;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .pill {
       display: inline-flex;
@@ -84,6 +113,11 @@
       max-width: 760px;
       margin: 0 auto;
       padding: 14px 14px calc(120px + env(safe-area-inset-bottom));
+    }
+    .search-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
     }
     .card {
       background: var(--panel);
@@ -219,6 +253,16 @@
       font-size: 14px;
       color: var(--muted);
     }
+    .notif-item {
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+    .notif-item.unread {
+      border-color: rgba(212, 175, 55, 0.5);
+      background: var(--gold-soft);
+    }
     .comment-form {
       display: flex;
       gap: 8px;
@@ -327,9 +371,15 @@
       <div class="brand-title">ALPHA</div>
       <div class="brand-sub">Discipline • Wealth • Mastery</div>
     </div>
-    <div class="stats">
-      <span class="pill ok" id="realRate">98% Real</span>
-      <span class="pill gold" id="apBalance">1,250 AP</span>
+    <div class="header-right">
+      <button type="button" class="bell-btn" onclick="openNotificationsModal()" aria-label="Notifications">
+        🔔
+        <span class="bell-badge" id="notifCount" style="display:none;">0</span>
+      </button>
+      <div class="stats">
+        <span class="pill ok" id="realRate">98% Real</span>
+        <span class="pill gold" id="apBalance">1,250 AP</span>
+      </div>
     </div>
   </header>
 
@@ -372,6 +422,13 @@
 
     let currentUser = null;
     let currentProfile = null;
+    let membersList = [];
+    let selectedDmUserId = "";
+    let privateMessages = [];
+    let notificationsList = [];
+    let chatMode = "group";
+    let searchQuery = "";
+    let notifModalOpen = false;
     let authOpen = false;
     let statusMessage = "";
     let realtimeChannels = [];
@@ -452,12 +509,94 @@
     function renderHeader() {
       const apEl = document.getElementById("apBalance");
       const realEl = document.getElementById("realRate");
+      const badgeEl = document.getElementById("notifCount");
       const apValue = currentProfile?.ap ?? currentProfile?.ap_points ?? state.ap ?? 0;
       if (apEl) apEl.textContent = `${Number(apValue).toLocaleString()} AP`;
       if (realEl) realEl.textContent = `${computeRealRate()}% Real`;
+
+      const unread = notificationsList.filter((n) => !n.is_read).length;
+      if (badgeEl) {
+        badgeEl.textContent = unread > 99 ? "99+" : String(unread);
+        badgeEl.style.display = unread > 0 ? "inline-flex" : "none";
+      }
+
       document.querySelectorAll("#nav button").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.tab === state.tab);
       });
+    }
+
+    async function requestPhoneNotifications() {
+      if (!("Notification" in window)) {
+        statusMessage = "Browser doesn't support system notifications.";
+        render();
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      statusMessage = perm === "granted"
+        ? "Phone notifications enabled."
+        : "Phone notifications permission not granted.";
+      render();
+    }
+
+    function triggerPhoneNotification(title, body) {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      try {
+        new Notification(title, { body: body || "Alpha update", tag: "alpha-rt" });
+      } catch (e) {}
+    }
+
+    async function pushNotification(targetUserId, kind, title, body, postId = null) {
+      if (!sb || !targetUserId) return;
+      const actorName = currentProfile?.username || currentUser?.email?.split("@")[0] || "Alpha Member";
+      try {
+        await sb.from("notifications").insert({
+          user_id: targetUserId,
+          actor_name: actorName,
+          kind,
+          title,
+          body,
+          post_id: postId ? String(postId) : null,
+          is_read: false
+        });
+      } catch (e) {}
+    }
+
+    async function loadNotifications() {
+      if (!sb || !currentUser) {
+        notificationsList = [];
+        renderHeader();
+        return;
+      }
+      try {
+        const { data } = await sb
+          .from("notifications")
+          .select("*")
+          .eq("user_id", currentUser.id)
+          .order("created_at", { ascending: false })
+          .limit(40);
+        notificationsList = Array.isArray(data) ? data : [];
+      } catch (e) {}
+      renderHeader();
+    }
+
+    async function markAllNotificationsRead() {
+      if (!sb || !currentUser) return;
+      try {
+        await sb
+          .from("notifications")
+          .update({ is_read: true })
+          .eq("user_id", currentUser.id)
+          .eq("is_read", false);
+        notificationsList = notificationsList.map((n) => ({ ...n, is_read: true }));
+        renderHeader();
+        renderPostModal();
+      } catch (e) {}
+    }
+
+    function openNotificationsModal() {
+      activePostModalId = null;
+      notifModalOpen = true;
+      renderPostModal();
     }
 
     function renderMedia(p, onClickAttr = "") {
@@ -487,6 +626,40 @@
     function renderPostModal() {
       const root = document.getElementById("modalRoot");
       if (!root) return;
+
+      if (notifModalOpen) {
+        const permLabel = ("Notification" in window) ? Notification.permission : "unsupported";
+        root.innerHTML = `
+          <div class="modal-backdrop" onclick="if(event.target===this) closePostModal()">
+            <div class="modal-card stack">
+              <div class="row">
+                <h3 style="margin:0;">Notifications (${notificationsList.filter((n) => !n.is_read).length} unread)</h3>
+                <button type="button" class="sm" onclick="closePostModal()">Close</button>
+              </div>
+              <div class="actions" style="margin:0;">
+                <button type="button" class="sm primary" onclick="requestPhoneNotifications()">Enable Phone Alerts (${esc(permLabel)})</button>
+                ${currentUser ? `<button type="button" class="sm" onclick="markAllNotificationsRead()">Mark all read</button>` : ""}
+              </div>
+              ${!currentUser
+                ? `<div class="muted">Sign in to receive real-time notifications.</div>`
+                : notificationsList.length
+                  ? notificationsList.map((n) => `
+                      <div class="notif-item ${n.is_read ? "" : "unread"}">
+                        <div class="row">
+                          <strong>${esc(n.title)}</strong>
+                          <span class="muted">${n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</span>
+                        </div>
+                        <div class="muted">${esc(n.actor_name)}: ${esc(n.body)}</div>
+                      </div>
+                    `).join("")
+                  : `<div class="muted">No notifications yet.</div>`
+              }
+            </div>
+          </div>
+        `;
+        return;
+      }
+
       if (!activePostModalId) {
         root.innerHTML = "";
         return;
@@ -535,11 +708,13 @@
     }
 
     function openPostModal(id) {
+      notifModalOpen = false;
       activePostModalId = id;
       renderPostModal();
     }
 
     function closePostModal() {
+      notifModalOpen = false;
       activePostModalId = null;
       renderPostModal();
     }
@@ -554,7 +729,7 @@
     function renderAuthBar() {
       const label = currentUser
         ? `Signed in: <strong>${esc(currentProfile?.username || currentUser.email)}</strong>`
-        : `Guest mode • Sign in for Supabase sync & media upload`;
+        : `Guest mode • Sign in for Supabase sync, DMs & media upload`;
 
       const panel = authOpen && !currentUser ? `
         <form class="card stack" onsubmit="handleAuthSubmit(event)">
@@ -593,6 +768,20 @@
       `;
     }
 
+    function renderSearchBar() {
+      return `
+        <div class="search-bar">
+          <input
+            type="search"
+            value="${esc(searchQuery)}"
+            placeholder="Search posts, members, categories..."
+            oninput="searchQuery = this.value; render();"
+          />
+          ${searchQuery ? `<button type="button" class="sm" onclick="searchQuery = ''; render();">Clear</button>` : ""}
+        </div>
+      `;
+    }
+
     function render() {
       renderHeader();
       const app = document.getElementById("app");
@@ -601,14 +790,24 @@
       let content = renderAuthBar();
 
       if (state.tab === "achievements") {
-        if (!state.posts.length) {
+        content += renderSearchBar();
+        const q = searchQuery.trim().toLowerCase();
+        const filteredPosts = q
+          ? state.posts.filter((p) =>
+              String(p.author || "").toLowerCase().includes(q) ||
+              String(p.text || "").toLowerCase().includes(q) ||
+              String(p.category || "").toLowerCase().includes(q)
+            )
+          : state.posts;
+
+        if (!filteredPosts.length) {
           content += `
             <div class="card">
-              <div class="muted">No posts in Supabase yet. Sign in and publish your first proof from the Post tab.</div>
+              <div class="muted">${q ? "No posts match your search." : "No posts in Supabase yet. Sign in and publish your first proof from the Post tab."}</div>
             </div>
           `;
         } else {
-          content += state.posts.map((p) => {
+          content += filteredPosts.map((p) => {
             const realCount = Number(p.real ?? p.real_count ?? 0);
             const fakeCount = Number(p.fake ?? p.fake_count ?? 0);
             const fireCount = Number(p.fires ?? p.fire_count ?? 0);
@@ -624,7 +823,10 @@
                   <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when || "Just now")}</span></div>
                   <div class="actions" style="margin:0;">
                     ${canFollow
-                      ? `<button type="button" class="sm ${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(p.author_id)}')">${isFollowing ? "Following ✓" : "+ Follow"}</button>`
+                      ? `
+                        <button type="button" class="sm ${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(p.author_id)}')">${isFollowing ? "Following ✓" : "+ Follow"}</button>
+                        <button type="button" class="sm" onclick="openPrivateChatWith('${esc(p.author_id)}')">✉ DM</button>
+                      `
                       : ""
                     }
                     <span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span>
@@ -683,14 +885,66 @@
           </div>
         `;
       } else if (state.tab === "chat") {
+        const q = searchQuery.trim().toLowerCase();
+        const others = membersList.filter((m) => !currentUser || m.id !== currentUser.id);
+        if (!selectedDmUserId && others.length) selectedDmUserId = others[0].id;
+
+        const filteredGroup = q
+          ? state.chat.filter((m) =>
+              String(m.author || "").toLowerCase().includes(q) ||
+              String(m.text || "").toLowerCase().includes(q)
+            )
+          : state.chat;
+
+        const dmThread = privateMessages.filter((m) =>
+          currentUser &&
+          ((m.sender_id === currentUser.id && m.recipient_id === selectedDmUserId) ||
+           (m.sender_id === selectedDmUserId && m.recipient_id === currentUser.id))
+        );
+        const filteredDm = q
+          ? dmThread.filter((m) =>
+              String(m.sender_name || "").toLowerCase().includes(q) ||
+              String(m.body || "").toLowerCase().includes(q)
+            )
+          : dmThread;
+
         content += `
           <div class="card stack">
-            <h3 style="margin:0;">Members Chat</h3>
-            ${state.chat.map((m) => `<div class="comment-item"><strong>${esc(m.author)}:</strong> ${esc(m.text)}</div>`).join("")}
-            <form class="comment-form" onsubmit="sendChat(event)">
-              <input name="msg" placeholder="Type a message..." required />
-              <button type="submit">Send</button>
-            </form>
+            <div class="row">
+              <h3 style="margin:0;">Chat</h3>
+              <div class="actions" style="margin:0;">
+                <button type="button" class="sm ${chatMode === "group" ? "primary" : ""}" onclick="chatMode='group'; render();">Members</button>
+                <button type="button" class="sm ${chatMode === "private" ? "primary" : ""}" onclick="chatMode='private'; loadPrivateMessages().then(render);">Private DM</button>
+              </div>
+            </div>
+            ${renderSearchBar()}
+            ${chatMode === "group"
+              ? `
+                ${filteredGroup.map((m) => `<div class="comment-item"><strong>${esc(m.author)}:</strong> ${esc(m.text)}</div>`).join("")}
+                <form class="comment-form" onsubmit="sendChat(event)">
+                  <input name="msg" placeholder="Type a message..." required />
+                  <button type="submit">Send</button>
+                </form>
+              `
+              : !currentUser
+                ? `<div class="muted">Sign in to use private messages.</div>`
+                : `
+                  <select onchange="selectedDmUserId = this.value; loadPrivateMessages().then(render);">
+                    ${others.length
+                      ? others.map((m) => `<option value="${esc(m.id)}" ${m.id === selectedDmUserId ? "selected" : ""}>${esc(m.username || m.id)}</option>`).join("")
+                      : `<option value="">No other members found</option>`
+                    }
+                  </select>
+                  ${filteredDm.length
+                    ? filteredDm.map((m) => `<div class="comment-item"><strong>${esc(m.sender_id === currentUser.id ? "You" : m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("")
+                    : `<div class="muted">No private messages yet.</div>`
+                  }
+                  <form class="comment-form" onsubmit="sendPrivateMessage(event)">
+                    <input name="msg" placeholder="Write a private message..." required />
+                    <button type="submit">Send</button>
+                  </form>
+                `
+            }
           </div>
         `;
       } else if (state.tab === "challenges") {
@@ -807,6 +1061,62 @@
       renderPostModal();
     }
 
+    async function loadMembers() {
+      if (!sb) return;
+      try {
+        const { data } = await sb.from("profiles").select("id, username").limit(100);
+        membersList = Array.isArray(data) ? data : [];
+      } catch (e) {}
+    }
+
+    async function openPrivateChatWith(userId) {
+      selectedDmUserId = userId;
+      chatMode = "private";
+      state.tab = "chat";
+      await loadPrivateMessages();
+      render();
+    }
+
+    async function loadPrivateMessages() {
+      if (!sb || !currentUser) {
+        privateMessages = [];
+        return;
+      }
+      try {
+        const { data } = await sb
+          .from("private_messages")
+          .select("*")
+          .or(`sender_id.eq.${currentUser.id},recipient_id.eq.${currentUser.id}`)
+          .order("created_at", { ascending: true })
+          .limit(200);
+        privateMessages = Array.isArray(data) ? data : [];
+      } catch (e) {}
+    }
+
+    async function sendPrivateMessage(e) {
+      e.preventDefault();
+      if (!sb || !currentUser || !selectedDmUserId) return;
+      const val = e.target.elements.msg.value.trim();
+      if (!val) return;
+      const senderName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
+
+      const { error } = await sb.from("private_messages").insert({
+        sender_id: currentUser.id,
+        recipient_id: selectedDmUserId,
+        sender_name: senderName,
+        body: val
+      });
+      if (error) {
+        statusMessage = "DM error: " + error.message;
+        render();
+        return;
+      }
+      await pushNotification(selectedDmUserId, "dm", "New Private Message", val);
+      e.target.reset();
+      await loadPrivateMessages();
+      render();
+    }
+
     async function deletePost(postId) {
       if (!sb || !currentUser) return;
       const target = state.posts.find((p) => String(p.id) === String(postId));
@@ -912,7 +1222,10 @@
         const { error } = await sb
           .from("follows")
           .insert({ follower_id: currentUser.id, following_id: targetUserId });
-        if (!error) followingIds.add(targetUserId);
+        if (!error) {
+          followingIds.add(targetUserId);
+          await pushNotification(targetUserId, "follow", "New Follower", "Started following your Alpha profile.");
+        }
       }
 
       await loadProfileStats();
@@ -964,9 +1277,12 @@
       await sb.auth.signOut();
       currentUser = null;
       currentProfile = null;
+      privateMessages = [];
+      notificationsList = [];
       followingIds = new Set();
       profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
       activePostModalId = null;
+      notifModalOpen = false;
       statusMessage = "Signed out.";
       render();
     }
@@ -1038,7 +1354,11 @@
           }));
         }
 
-        if (currentUser) await loadProfileStats();
+        if (currentUser) {
+          await loadProfileStats();
+          await loadNotifications();
+          await loadPrivateMessages();
+        }
         saveState();
         render();
       } catch (e) {}
@@ -1051,6 +1371,21 @@
         .on("postgres_changes", { event: "*", schema: "public", table: "comments" }, () => syncFromSupabase())
         .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => syncFromSupabase())
         .on("postgres_changes", { event: "*", schema: "public", table: "follows" }, () => loadProfileStats().then(render))
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "private_messages" }, async (payload) => {
+          const row = payload.new;
+          if (!currentUser || !row) return;
+          if (row.recipient_id === currentUser.id || row.sender_id === currentUser.id) {
+            await loadPrivateMessages();
+            render();
+          }
+        })
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, async (payload) => {
+          const row = payload.new;
+          if (!currentUser || !row || row.user_id !== currentUser.id) return;
+          await loadNotifications();
+          triggerPhoneNotification(row.title || "Alpha", `${row.actor_name}: ${row.body}`);
+          renderPostModal();
+        })
         .subscribe();
       realtimeChannels.push(ch);
     }
@@ -1074,6 +1409,9 @@
 
       post[field] = Number(post[field] || 0) + 1;
       state.ap = Number(state.ap || 0) + 5;
+      if (post.author_id && currentUser && post.author_id !== currentUser.id) {
+        await pushNotification(post.author_id, "reaction", "Post Reaction", `Reacted (${field}) on your proof.`, post.id);
+      }
       saveState();
       render();
     }
@@ -1150,6 +1488,11 @@
         alert("Comment failed: " + error.message);
         render();
         return;
+      }
+
+      const targetPost = state.posts.find((p) => String(p.id) === String(id));
+      if (targetPost?.author_id && targetPost.author_id !== currentUser.id) {
+        await pushNotification(targetPost.author_id, "comment", "New Comment", val, id);
       }
 
       e.target.reset();
@@ -1264,9 +1607,12 @@
     if (sb) {
       sb.auth.getSession().then(async ({ data }) => {
         currentUser = data?.session?.user || null;
+        await loadMembers();
         if (currentUser) {
           await loadProfile(currentUser);
           await loadProfileStats();
+          await loadNotifications();
+          await loadPrivateMessages();
         }
         await syncFromSupabase();
         const postParam = new URLSearchParams(window.location.search).get("post");
@@ -1279,11 +1625,16 @@
 
       sb.auth.onAuthStateChange(async (_event, session) => {
         currentUser = session?.user || null;
+        await loadMembers();
         if (currentUser) {
           await loadProfile(currentUser);
           await loadProfileStats();
+          await loadNotifications();
+          await loadPrivateMessages();
         } else {
           currentProfile = null;
+          privateMessages = [];
+          notificationsList = [];
           followingIds = new Set();
           profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
         }
