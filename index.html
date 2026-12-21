@@ -1591,22 +1591,43 @@
         } catch (e) {}
       }
 
-      const nextVal = Number(post[field] || 0) + 1;
-      post[field] = nextVal;
-      state.ap = Number(state.ap || 0) + 5;
+      if (field === "fires") {
+        if (!sb || !currentUser) {
+          statusMessage = "Sign in to save 🔥 likes.";
+          render();
+          return;
+        }
+        const nextFires = Number(post.fires || 0) + 1;
+        post.fires = nextFires;
+        state.ap = Number(state.ap || 0) + 5;
+        saveState();
+        render();
 
-      if (sb && field === "fires") {
-        try {
-          const { error } = await sb
-            .from("posts")
-            .update({ fires: nextVal })
-            .eq("id", id);
-          if (error) {
-            statusMessage = "Fire sync error: " + error.message;
-          }
-        } catch (e) {}
+        const { data, error } = await sb
+          .from("posts")
+          .update({ fires: nextFires })
+          .eq("id", id)
+          .select("fires")
+          .maybeSingle();
+
+        if (error) {
+          statusMessage = "Fire RLS/DB error: " + error.message;
+          await syncFromSupabase();
+          return;
+        }
+        if (data && typeof data.fires === "number") {
+          post.fires = data.fires;
+          saveState();
+          render();
+        }
+        if (post.author_id && post.author_id !== currentUser.id) {
+          await pushNotification(post.author_id, "reaction", "Post Reaction", "Reacted (fires) on your proof.", post.id);
+        }
+        return;
       }
 
+      post[field] = Number(post[field] || 0) + 1;
+      state.ap = Number(state.ap || 0) + 5;
       if (post.author_id && currentUser && post.author_id !== currentUser.id) {
         await pushNotification(post.author_id, "reaction", "Post Reaction", `Reacted (${field}) on your proof.`, post.id);
       }
