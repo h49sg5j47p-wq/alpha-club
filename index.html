@@ -1124,35 +1124,36 @@
     }
 
     async function addComment(e, id) {
-      e.preventDefault();
-      const val = e.target.elements.comment.value.trim();
-      if (!val) return;
+  e.preventDefault();
+  const val = e.target.elements.comment.value.trim();
+  if (!val) return;
 
-      if (!sb || !currentUser) {
-        statusMessage = "Sign in first so comments save to Supabase.";
-        render();
-        return;
-      }
+  if (!sb || !currentUser) {
+    statusMessage = "Sign in first so comments save to Supabase.";
+    render();
+    return;
+  }
 
-      const authorName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
-      const { error } = await sb.from("comments").insert({
-        post_id: id,
-        user_id: currentUser.id,
-        author: authorName,
-        body: val
-      });
+  const authorName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
+  const { error } = await sb.from("comments").insert({
+    post_id: id,
+    author_id: currentUser.id,
+    user_id: currentUser.id,
+    author: authorName,
+    body: val
+  });
 
-      if (error) {
-        statusMessage = "Comment DB error: " + error.message;
-        alert("Comment failed: " + error.message);
-        render();
-        return;
-      }
+  if (error) {
+    statusMessage = "Comment DB error: " + error.message;
+    alert("Comment failed: " + error.message);
+    render();
+    return;
+  }
 
-      e.target.reset();
-      statusMessage = "Comment saved.";
-      await syncFromSupabase();
-    }
+  e.target.reset();
+  statusMessage = "Comment saved.";
+  await syncFromSupabase();
+}
 
     async function createPost(e) {
       e.preventDefault();
