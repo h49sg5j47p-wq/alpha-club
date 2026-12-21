@@ -1,379 +1,303 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Alpha v4 — Discipline • Wealth • Mastery</title>
-<style>
-  :root {
-    --bg: #0b0c0e;
-    --panel: #131519;
-    --panel-2: #191c22;
-    --gold: #d4af37;
-    --gold-soft: rgba(212, 175, 55, 0.16);
-    --text: #f3f4f6;
-    --muted: #9ca3af;
-    --border: rgba(255, 255, 255, 0.09);
-    --ok: #22c55e;
-    --warn: #ef4444;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    padding-bottom: 84px;
-  }
-  header {
-    position: sticky; top: 0; z-index: 20;
-    background: rgba(11,12,14,0.92);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border);
-    padding: 12px 16px;
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  }
-  .brand { display: flex; flex-direction: column; }
-  .brand strong { color: var(--gold); letter-spacing: 2px; font-size: 18px; }
-  .brand span { color: var(--muted); font-size: 11px; }
-  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
-  .pill {
-    padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    border: 1px solid var(--border); background: var(--panel);
-  }
-  .pill.gold { color: var(--gold); border-color: rgba(212,175,55,0.4); background: var(--gold-soft); }
-  .pill.ok { color: #86efac; border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.12); }
-  main { max-width: 760px; margin: 0 auto; padding: 14px 14px calc(110px + env(safe-area-inset-bottom)); }
-  .card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
-    padding: 14px; margin-bottom: 14px;
-  }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .muted { color: var(--muted); font-size: 13px; }
-  .tag {
-    display: inline-block; font-size: 11px; padding: 3px 8px; border-radius: 6px;
-    background: var(--panel-2); color: var(--gold); border: 1px solid rgba(212,175,55,0.25);
-  }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  button, input, textarea, select {
-    font-family: inherit; font-size: 14px; border-radius: 10px;
-    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
-  }
-  button { padding: 8px 12px; cursor: pointer; font-weight: 600; }
-  button.primary { background: var(--gold); color: #0b0c0e; border: none; }
-  input, textarea, select { width: 100%; padding: 10px; margin-top: 6px; margin-bottom: 10px; }
-  .media-preview { width: 100%; max-height: 320px; object-fit: cover; border-radius: 10px; margin-top: 10px; }
-  .nav {
-    position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
-    background: rgba(11,12,14,0.96); border-top: 1px solid var(--border);
-    display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px;
-  }
-  .nav button {
-    background: transparent; border: none; color: var(--muted);
-    padding: 8px 4px; font-size: 11px; border-radius: 8px;
-  }
-  .nav button.active { color: var(--gold); background: var(--gold-soft); }
-  .toast {
-    position: fixed; top: 68px; right: 16px; z-index: 50;
-    background: #1a170c; color: var(--gold); border: 1px solid var(--gold);
-    padding: 10px 14px; border-radius: 10px; font-weight: 700; display: none;
-  }
-  .dm-layout { display: grid; grid-template-columns: 1fr; gap: 12px; }
-  @media (min-width: 680px) { .dm-layout { grid-template-columns: 220px 1fr; } }
-  .contact { padding: 10px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 8px; cursor: pointer; }
-  .contact.active { border-color: var(--gold); background: var(--gold-soft); }
-  .msg { padding: 9px 12px; border-radius: 10px; margin-bottom: 8px; max-width: 82%; }
-  .msg.me { background: var(--gold-soft); border: 1px solid rgba(212,175,55,0.35); margin-left: auto; }
-  .msg.them { background: var(--panel-2); }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Alpha v4 — Discipline • Wealth • Mastery</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#d4af37" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Alpha" />
+  <style>
+    :root {
+      --bg: #0b0b0e;
+      --panel: #131519;
+      --panel-2: #191c22;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.14);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: rgba(255, 255, 255, 0.1);
+      --ok: #22c55e;
+      --warn: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px;
+      background: rgba(11, 11, 14, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+    }
+    .brand-sub {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .stats {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .pill.gold {
+      color: var(--gold);
+      border-color: rgba(212, 175, 55, 0.4);
+      background: var(--gold-soft);
+    }
+    .pill.ok {
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.35);
+      background: rgba(34, 197, 94, 0.12);
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 14px 14px calc(110px + env(safe-area-inset-bottom));
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    .badge {
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+    .badge.verified {
+      color: var(--gold);
+      border-color: rgba(212, 175, 55, 0.45);
+    }
+    .badge.live {
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+    .post-text {
+      margin: 12px 0 10px;
+      font-size: 16px;
+      line-height: 1.45;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0;
+    }
+    button, input, select, textarea {
+      font: inherit;
+      color: var(--text);
+    }
+    button {
+      cursor: pointer;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      padding: 9px 13px;
+      font-weight: 600;
+    }
+    button.primary {
+      background: var(--gold);
+      color: #0b0b0e;
+      border-color: var(--gold);
+      font-weight: 800;
+    }
+    .comments {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .comment-item {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .comment-form {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    input, select, textarea {
+      width: 100%;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .comment-form input { flex: 1; }
+    .comment-form button { width: auto; flex-shrink: 0; }
+    .stack { display: flex; flex-direction: column; gap: 10px; }
+    nav.bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      background: rgba(19, 21, 25, 0.96);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+    }
+    nav.bottom-nav button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 8px 4px;
+      font-size: 13px;
+    }
+    nav.bottom-nav button.active {
+      color: var(--gold);
+      background: var(--gold-soft);
+    }
+  </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <strong>ALPHA</strong>
-    <span>DISCIPLINE • WEALTH • MASTERY</span>
-  </div>
-  <div class="badges">
-    <span class="pill ok" id="hdrTrust">98% Real</span>
-    <span class="pill gold" id="hdrAp">1,250 AP</span>
-  </div>
-</header>
+  <header>
+    <div>
+      <div class="brand-title">ALPHA</div>
+      <div class="brand-sub">Discipline • Wealth • Mastery</div>
+    </div>
+    <div class="stats">
+      <span class="pill ok" id="realRate">98% Real</span>
+      <span class="pill gold" id="apBalance">1,250 AP</span>
+    </div>
+  </header>
 
-<div class="toast" id="toast"></div>
-<main id="app"></main>
+  <main id="app"></main>
 
-<nav class="nav">
-  <button data-tab="feed" class="active">Arritjet</button>
-  <button data-tab="post">Posto</button>
-  <button data-tab="live">Live</button>
-  <button data-tab="dm">Biseda</button>
-  <button data-tab="rank">Sfidat</button>
-</nav>
+  <nav class="bottom-nav">
+    <button data-tab="achievements" class="active">Achievements</button>
+    <button data-tab="post">Post</button>
+    <button data-tab="live">Live</button>
+    <button data-tab="chat">Chat</button>
+    <button data-tab="challenges">Challenges</button>
+  </nav>
 
-<script>
-const KEY = "alpha_v4_state";
-const defaultState = {
-  tab: "feed",
-  user: { name: "Klevis Drakonel", trust: 98, ap: 1250, streak: 14 },
-  posts: [
-    {
-      id: 1, author: "Klevis Drakonel", cat: "Palestër", proof: "✔ VERIFIED PROOF",
-      text: "50 minuta stërvitje force + 30 minuta ecje. Disiplina fiton gjithmonë.",
-      likes: 24, views: 180, shares: 6, realVotes: 19, fakeVotes: 0,
-      comments: ["Respekt vëlla!"], time: "Sot • 08:15"
-    },
-    {
-      id: 2, author: "Elena M.", cat: "Financa", proof: "● LIVE PROVEN",
-      text: "Mbylla buxhetin mujor dhe ndava 25% për investim afatgjatë.",
-      likes: 31, views: 240, shares: 9, realVotes: 27, fakeVotes: 1,
-      comments: ["Shembull i mirë."], time: "Sot • 11:40"
+  <script>
+    const STORAGE_KEY = "alpha_v4_en_state";
+    const defaultState = {
+      tab: "achievements",
+      ap: 1250,
+      posts: [
+        {
+          id: 1,
+          author: "Klevis Drakonel",
+          when: "Today • 08:15",
+          status: "VERIFIED PROOF",
+          badgeClass: "verified",
+          text: "50 minutes strength training + 30 minutes walk. Discipline always wins.",
+          category: "Gym",
+          views: 180,
+          shares: 6,
+          fires: 24,
+          real: 19,
+          fake: 0,
+          comments: ["Respect brother!"]
+        },
+        {
+          id: 2,
+          author: "Elena M.",
+          when: "Today • 11:40",
+          status: "LIVE PROVEN",
+          badgeClass: "live",
+          text: "Closed the monthly budget and allocated 25% to long-term investing.",
+          category: "Finance",
+          views: 240,
+          shares: 9,
+          fires: 31,
+          real: 27,
+          fake: 1,
+          comments: ["Great example."]
+        }
+      ],
+      chat: [
+        { author: "Klevis Drakonel", text: "Evening check-in: stay consistent." },
+        { author: "Elena M.", text: "Daily targets done." }
+      ]
+    };
+
+    let state = loadState();
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? { ...defaultState, ...JSON.parse(raw) } : structuredClone(defaultState);
+      } catch {
+        return structuredClone(defaultState);
+      }
     }
-  ],
-  contacts: [
-    { id: "ardian", name: "Ardian K.", trust: 96, ap: 1120, blocked: false },
-    { id: "elena", name: "Elena M.", trust: 99, ap: 1640, blocked: false },
-    { id: "dardan", name: "Dardan B.", trust: 92, ap: 890, blocked: false }
-  ],
-  activeContact: "ardian",
-  dms: {
-    ardian: [{ from: "them", text: "A ishe sot në palestër?", time: "10:02", seen: true }],
-    elena: [{ from: "them", text: "E pashë postimin tënd për financat.", time: "12:15", seen: true }],
-    dardan: [{ from: "them", text: "Përshëndetje, a hyjmë te sfida 7-ditore?", time: "13:05", seen: false }]
-  },
-  challenges: [
-    { title: "7 Ditë Palestër", reward: "+150 AP", joined: false },
-    { title: "30 Minuta Lexim / Ditë", reward: "+120 AP", joined: true },
-    { title: "0 Shpenzime të Kota", reward: "+200 AP", joined: false }
-  ]
-};
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
 
-let state = JSON.parse(localStorage.getItem(KEY) || "null") || defaultState;
-let pendingMedia = "";
+    function computeRealRate() {
+      const totals = state.posts.reduce((acc, p) => {
+        acc.real += p.real;
+        acc.fake += p.fake;
+        return acc;
+      }, { real: 0, fake: 0 });
+      const denom = totals.real + totals.fake;
+      return denom ? Math.round((totals.real / denom) * 100) : 98;
+    }
 
-function save() { localStorage.setItem(KEY, JSON.stringify(state)); updateHeader(); }
-function updateHeader() {
-  document.getElementById("hdrTrust").textContent = `${state.user.trust}% Real`;
-  document.getElementById("hdrAp").textContent = `${state.user.ap.toLocaleString()} AP`;
-}
-function toast(msg) {
-  const el = document.getElementById("toast");
-  el.textContent = msg; el.style.display = "block";
-  clearTimeout(window._t);
-  window._t = setTimeout(() => el.style.display = "none", 2200);
-}
-function addAp(pts, reason) {
-  state.user.ap += pts;
-  save();
-  toast(`+${pts} AP — ${reason}`);
-}
+    function renderHeader() {
+      document.getElementById("apBalance").textContent = `${state.ap.toLocaleString()} AP`; document.getElementById("realRate").textContent = `${computeRealRate()}% Real`;
+      document.querySelectorAll("nav.bottom-nav button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === state.tab);
+      });
+    }
 
-function render() {
-  updateHeader();
-  document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === state.tab));
-  const app = document.getElementById("app");
-  if (state.tab === "feed") renderFeed(app);
-  if (state.tab === "post") renderPost(app);
-  if (state.tab === "live") renderLive(app);
-  if (state.tab === "dm") renderDm(app);
-  if (state.tab === "rank") renderRank(app);
-}
+    function render() {
+      renderHeader();
+      const app = document.getElementById("app");
 
-function renderFeed(app) {
-  app.innerHTML = state.posts.map(p => `
-    <div class="card">
-      <div class="row">
-        <div><strong>${p.author}</strong> <span class="muted">• ${p.time}</span></div>
-        <span class="tag">${p.proof}</span>
-      </div>
-      <p style="margin:10px 0 6px;">${p.text}</p>
-      ${p.media ? `<img class="media-preview" src="${p.media}" alt="Provë" />` : ""}
-      <div class="muted" style="margin-top:8px;">
-        Kategoria: <b>${p.cat}</b> • 👁️ ${p.views} shikime • ↗️ ${p.shares} share
-      </div>
-      <div class="actions">
-        <button onclick="likePost(${p.id})">🔥 ${p.likes}</button>
-        <button onclick="voteReal(${p.id}, true)">✔ Real (${p.realVotes})</button>
-        <button onclick="voteReal(${p.id}, false)">⚠ Fake (${p.fakeVotes})</button>
-        <button onclick="sharePost(${p.id})">↗️ Share</button>
-      </div>
-      <div style="margin-top:10px;">
-        ${p.comments.map(c => `<div class="muted">• ${c}</div>`).join("")}
-        <div class="row" style="margin-top:8px;">
-          <input id="c_${p.id}" placeholder="Shkruaj koment (+10 AP)..." style="margin:0;" />
-          <button onclick="addComment(${p.id})">Dërgo</button>
-        </div>
-      </div>
-    </div>
-  `).join("");
-}
-
-function renderPost(app) {
-  app.innerHTML = `
-    <div class="card">
-      <h3 style="margin-top:0;color:var(--gold);">Posto Arritje me Provë (+50 AP)</h3>
-      <label class="muted">Kategoria</label>
-      <select id="pCat">
-        <option>Palestër</option><option>Financa</option><option>Libra</option><option>Shëndet</option><option>Disiplinë</option>
-      </select>
-      <label class="muted">Përshkrimi</label>
-      <textarea id="pText" rows="3" placeholder="Përshkruaj arritjen tënde reale..."></textarea>
-      <label class="muted">Ngarko Foto / Video Provë</label>
-      <input type="file" accept="image/*,video/*" onchange="handleFile(event)" />
-      ${pendingMedia ? `<img class="media-preview" src="${pendingMedia}" />` : ""}
-      <button class="primary" onclick="submitPost()">Publiko Provën</button>
-    </div>
-  `;
-}
-
-function renderLive(app) {
-  app.innerHTML = `
-    <div class="card">
-      <h3 style="margin-top:0;color:var(--gold);">Live Proof Room (+100 AP)</h3>
-      <p class="muted">Transmeto për të fituar vulën <b>● LIVE PROVEN</b> dhe për të rritur besueshmërinë.</p>
-      <video id="cam" autoplay playsinline muted style="width:100%;border-radius:10px;background:#000;max-height:300px;"></video>
-      <div class="actions">
-        <button class="primary" onclick="startCam()">Nis Live Proof</button>
-        <button onclick="stopCam()">Ndalo</button>
-      </div>
-    </div>
-  `;
-}
-
-function renderDm(app) {
-  const c = state.contacts.find(x => x.id === state.activeContact) || state.contacts[0];
-  const msgs = state.dms[c.id] || [];
-  app.innerHTML = `
-    <div class="dm-layout">
-      <div>
-        ${state.contacts.map(x => `
-          <div class="contact ${x.id === c.id ? "active" : ""}" onclick="selectContact('${x.id}')">
-            <div><strong>${x.name}</strong></div>
-            <div class="muted">${x.trust}% Real • ${x.ap} AP ${x.blocked ? "• Bllokuar" : ""}</div>
-          </div>
-        `).join("")}
-      </div>
-      <div class="card">
-        <div class="row" style="margin-bottom:10px;">
-          <div><strong>${c.name}</strong> <span class="muted">(Privat 1-më-1)</span></div>
-          <div class="actions" style="margin:0;">
-            <button onclick="toggleBlock('${c.id}')">${c.blocked ? "Zhblloko" : "Blloko"}</button>
-            <button onclick="clearChat('${c.id}')">Fshi</button>
-          </div>
-        </div>
-        <div style="max-height:280px;overflow:auto;margin-bottom:10px;">
-          ${msgs.map(m => `
-            <div class="msg ${m.from === "me" ? "me" : "them"}">
-              <div>${m.text}</div>
-              <div class="muted" style="font-size:10px;">${m.time} ${m.from === "me" ? (m.seen ? "• Seen" : "• Sent") : ""}</div>
-            </div>
-          `).join("") || `<div class="muted">Asnjë mesazh ende.</div>`}
-        </div>
-        <div class="row">
-          <input id="dmInput" placeholder="${c.blocked ? "Përdoruesi është i bllokuar" : "Shkruaj mesazh privat..."}" ${c.blocked ? "disabled" : ""} style="margin:0;" />
-          <button class="primary" onclick="sendDm('${c.id}')" ${c.blocked ? "disabled" : ""}>Dërgo</button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function renderRank(app) {
-  const board = [
-    { name: state.user.name, ap: state.user.ap, trust: state.user.trust },
-    ...state.contacts
-  ].sort((a, b) => b.ap - a.ap);
-
-  app.innerHTML = `
-    <div class="card">
-      <h3 style="margin-top:0;color:var(--gold);">Sfidat Falas</h3>
-      ${state.challenges.map((ch, i) => `
-        <div class="row" style="padding:8px 0;border-bottom:1px solid var(--border);">
-          <div><strong>${ch.title}</strong> <span class="tag">${ch.reward}</span></div>
-          <button onclick="toggleChallenge(${i})">${ch.joined ? "Pjesëmarrës" : "Bashkohu"}</button>
-        </div>
-      `).join("")}
-    </div>
-    <div class="card">
-      <h3 style="margin-top:0;color:var(--gold);">Renditja (Leaderboard)</h3>
-      ${board.map((b, i) => `
-        <div class="row" style="padding:8px 0;border-bottom:1px solid var(--border);">
-          <div><strong>#${i + 1} ${b.name}</strong> <span class="muted">${b.trust}% Real</span></div>
-          <span class="pill gold">${b.ap.toLocaleString()} AP</span>
-        </div>
-      `).join("")}
-    </div>
-  `;
-}
-
-window.likePost = id => { const p = state.posts.find(x => x.id === id); p.likes++; p.views++; save(); render(); };
-window.voteReal = (id, ok) => {
-  const p = state.posts.find(x => x.id === id);
-  ok ? p.realVotes++ : p.fakeVotes++;
-  addAp(10, "Votim komuniteti"); render();
-};
-window.sharePost = id => { const p = state.posts.find(x => x.id === id); p.shares++; save(); toast("Linku u kopjua!"); render(); };
-window.addComment = id => {
-  const inp = document.getElementById("c_" + id);
-  if (!inp.value.trim()) return;
-  state.posts.find(x => x.id === id).comments.push(inp.value.trim());
-  addAp(10, "Koment motivues"); render();
-};
-window.handleFile = e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = () => { pendingMedia = r.result; render(); };
-  r.readAsDataURL(f);
-};
-window.submitPost = () => {
-  const text = document.getElementById("pText").value.trim();
-  const cat = document.getElementById("pCat").value;
-  if (!text) return toast("Shkruaj një përshkrim!");
-  state.posts.unshift({
-    id: Date.now(), author: state.user.name, cat,
-    proof: pendingMedia ? "✔ VERIFIED PROOF" : "⏳ NË PRITJE TË PROVËS",
-    text, media: pendingMedia, likes: 0, views: 1, shares: 0,
-    realVotes: 1, fakeVotes: 0, comments: [], time: "Tani"
-  });
-  pendingMedia = "";
-  state.tab = "feed";
-  addAp(50, "Postim me provë"); render();
-};
-window.startCam = async () => {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-    window._stream = stream;
-    document.getElementById("cam").srcObject = stream;
-    addAp(100, "Live Proof");
-  } catch { toast("Kamera nuk u lejua ose nuk gjendet."); }
-};
-window.stopCam = () => {
-  if (window._stream) window._stream.getTracks().forEach(t => t.stop());
-  toast("Live u ndal.");
-};
-window.selectContact = id => { state.activeContact = id; save(); render(); };
-window.toggleBlock = id => { const c = state.contacts.find(x => x.id === id); c.blocked = !c.blocked; save(); render(); };
-window.clearChat = id => { state.dms[id] = []; save(); render(); };
-window.sendDm = id => {
-  const inp = document.getElementById("dmInput");
-  if (!inp.value.trim()) return;
-  state.dms[id] = state.dms[id] || [];
-  state.dms[id].push({ from: "me", text: inp.value.trim(), time: "Tani", seen: false });
-  inp.value = "";
-  save(); render();
-};
-window.toggleChallenge = i => {
-  const ch = state.challenges[i];
-  ch.joined = !ch.joined;
-  if (ch.joined) addAp(25, "U bashkove me sfidën");
-  else save();
-  render();
-};
-
-document.querySelectorAll(".nav button").forEach(b => b.addEventListener("click", () => {
-  state.tab = b.dataset.tab; save(); render();
-}));
-render();
-</script>
-</body>
-</html>
+      if (state.tab === "achievements") {
+        app.innerHTML = state.posts.map((p) => `
+          <article class="card">
+            <div class="row">
+              <div>
