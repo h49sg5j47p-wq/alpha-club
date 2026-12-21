@@ -209,6 +209,7 @@
       font-size: 13px;
       color: var(--gold);
       margin-top: 6px;
+      word-break: break-word;
     }
     @media (max-width: 600px) {
       .auth-grid { grid-template-columns: 1fr; }
@@ -279,42 +280,7 @@
     const defaultState = {
       tab: "achievements",
       ap: 1250,
-      posts: [
-        {
-          id: 1,
-          author: "Klevis Drakonel",
-          when: "Today • 08:15",
-          status: "VERIFIED PROOF",
-          badgeClass: "verified",
-          text: "50 minutes strength training + 30 minutes walk. Discipline always wins.",
-          category: "Gym",
-          media_url: "",
-          media_type: "",
-          views: 180,
-          shares: 6,
-          fires: 24,
-          real: 19,
-          fake: 0,
-          comments: ["Respect brother!"]
-        },
-        {
-          id: 2,
-          author: "Elena M.",
-          when: "Today • 11:40",
-          status: "LIVE PROVEN",
-          badgeClass: "live",
-          text: "Closed the monthly budget and allocated 25% to long-term investing.",
-          category: "Finance",
-          media_url: "",
-          media_type: "",
-          views: 240,
-          shares: 9,
-          fires: 31,
-          real: 27,
-          fake: 1,
-          comments: ["Great example."]
-        }
-      ],
+      posts: [],
       chat: [
         { author: "Klevis Drakonel", text: "Evening check-in: stay consistent." },
         { author: "Elena M.", text: "Daily targets done." }
@@ -406,7 +372,7 @@
     function renderAuthBar() {
       const label = currentUser
         ? `Signed in: <strong>${esc(currentProfile?.username || currentUser.email)}</strong>`
-        : `Guest mode (local preview) • Sign in for Supabase sync & media upload`;
+        : `Guest mode • Sign in for Supabase sync & media upload`;
 
       const panel = authOpen && !currentUser ? `
         <form class="card stack" onsubmit="handleAuthSubmit(event)">
@@ -453,36 +419,44 @@
       let content = renderAuthBar();
 
       if (state.tab === "achievements") {
-        content += state.posts.map((p) => {
-          const realCount = Number(p.real ?? p.real_count ?? 0);
-          const fakeCount = Number(p.fake ?? p.fake_count ?? 0);
-          const fireCount = Number(p.fires ?? p.fire_count ?? 0);
-          const comments = Array.isArray(p.comments) ? p.comments : [];
-          return `
-            <article class="card">
-              <div class="row">
-                <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when || "Just now")}</span></div>
-                <span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span>
-              </div>
-              <p class="post-text">${esc(p.text)}</p>
-              ${renderMedia(p)}
-              <div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${Number(p.shares || 0)} shares</div>
-              <div class="actions">
-                <button type="button" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button>
-                <button type="button" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button>
-                <button type="button" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button>
-                <button type="button" onclick="sharePost('${esc(p.id)}')">↗ Share</button>
-              </div>
-              <div class="comments">
-                ${comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}
-              </div>
-              <form class="comment-form" onsubmit="addComment(event, '${esc(p.id)}')">
-                <input name="comment" placeholder="Write a comment (+10 AP)..." required />
-                <button type="submit">Send</button>
-              </form>
-            </article>
+        if (!state.posts.length) {
+          content += `
+            <div class="card">
+              <div class="muted">No posts in Supabase yet. Sign in and publish your first proof from the Post tab.</div>
+            </div>
           `;
-        }).join("");
+        } else {
+          content += state.posts.map((p) => {
+            const realCount = Number(p.real ?? p.real_count ?? 0);
+            const fakeCount = Number(p.fake ?? p.fake_count ?? 0);
+            const fireCount = Number(p.fires ?? p.fire_count ?? 0);
+            const comments = Array.isArray(p.comments) ? p.comments : [];
+            return `
+              <article class="card">
+                <div class="row">
+                  <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when || "Just now")}</span></div>
+                  <span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span>
+                </div>
+                <p class="post-text">${esc(p.text)}</p>
+                ${renderMedia(p)}
+                <div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${Number(p.shares || 0)} shares</div>
+                <div class="actions">
+                  <button type="button" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button>
+                  <button type="button" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button>
+                  <button type="button" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button>
+                  <button type="button" onclick="sharePost('${esc(p.id)}')">↗ Share</button>
+                </div>
+                <div class="comments">
+                  ${comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}
+                </div>
+                <form class="comment-form" onsubmit="addComment(event, '${esc(p.id)}')">
+                  <input name="comment" placeholder="Write a comment (+10 AP)..." required />
+                  <button type="submit">Send</button>
+                </form>
+              </article>
+            `;
+          }).join("");
+        }
       } else if (state.tab === "post") {
         const defaultAuthor = currentProfile?.username || "Klevis Drakonel";
         content += `
@@ -635,13 +609,19 @@
     async function syncFromSupabase() {
       if (!sb) return;
       try {
-        const [{ data: posts }, { data: comments }, { data: chat }] = await Promise.all([
+        const [{ data: posts, error: postsErr }, { data: comments }, { data: chat }] = await Promise.all([
           sb.from("posts").select("*").order("created_at", { ascending: false }).limit(50),
           sb.from("comments").select("*").order("created_at", { ascending: true }).limit(300),
           sb.from("chat_messages").select("*").order("created_at", { ascending: true }).limit(100)
         ]);
 
-        if (Array.isArray(posts) && posts.length) {
+        if (postsErr) {
+          statusMessage = "Read posts error: " + postsErr.message;
+          render();
+          return;
+        }
+
+        if (Array.isArray(posts)) {
           const commentMap = {};
           (comments || []).forEach((c) => {
             commentMap[c.post_id] = commentMap[c.post_id] || [];
@@ -660,7 +640,7 @@
             media_type: p.media_type || "",
             views: p.views ?? 1,
             shares: p.shares ?? 0,
-            fires: p.fire_count ?? 0,
+            fires: p.fires ?? p.fire_count ?? 0,
             real: p.real_count ?? 0,
             fake: p.fake_count ?? 0,
             comments: commentMap[p.id] || []
@@ -753,6 +733,14 @@
     async function createPost(e) {
       e.preventDefault();
       if (isPublishing) return;
+
+      if (!sb || !currentUser) {
+        statusMessage = "Sign in first so your post saves to Supabase.";
+        authOpen = true;
+        render();
+        return;
+      }
+
       isPublishing = true;
       render();
 
@@ -763,58 +751,46 @@
       const file = f.media?.files?.[0] || null;
 
       let media = { url: "", type: "" };
-      if (file && sb && currentUser) {
+      if (file) {
         try {
           media = await uploadMediaAlpha(file);
         } catch (err) {
-          statusMessage = err.message || "Media upload failed.";
+          statusMessage = "Media upload error: " + (err.message || "failed");
+          isPublishing = false;
+          render();
+          return;
         }
       }
 
-      if (sb && currentUser) {
-        try {
-          const { error } = await sb.from("posts").insert({
-            user_id: currentUser.id,
-            author_name: author,
-            category,
-            body: text,
-            media_url: media.url,
-            media_type: media.type,
-            status: "PENDING PROOF",
-            badge_class: "verified"
-          });
-          if (!error) {
-            state.tab = "achievements";
-            statusMessage = "Published to Supabase.";
-            isPublishing = false;
-            await syncFromSupabase();
-            return;
-          }
-        } catch (err) {}
-      }
-
-      state.posts.unshift({
-        id: Date.now(),
-        author,
-        when: "Just now",
-        status: "PENDING PROOF",
-        badgeClass: "verified",
-        text,
+      const payload = {
+        author_id: currentUser.id,
+        author_name: author,
         category,
-        media_url: media.url,
-        media_type: media.type,
+        body: text,
+        media_url: media.url || null,
+        media_type: media.type || null,
+        badge_class: "verified",
         views: 1,
         shares: 0,
         fires: 0,
-        real: 0,
-        fake: 0,
-        comments: []
-      });
+        real_count: 0,
+        fake_count: 0
+      };
+
+      const { error } = await sb.from("posts").insert(payload);
+      isPublishing = false;
+
+      if (error) {
+        statusMessage = "DB insert error: " + error.message;
+        alert("Post failed: " + error.message);
+        render();
+        return;
+      }
+
       state.ap = Number(state.ap || 0) + 50;
       state.tab = "achievements";
-      saveState();
-      isPublishing = false;
-      render();
+      statusMessage = "Published to Supabase.";
+      await syncFromSupabase();
     }
 
     async function sendChat(e) {
