@@ -83,7 +83,7 @@
     main {
       max-width: 760px;
       margin: 0 auto;
-      padding: 14px 14px calc(110px + env(safe-area-inset-bottom));
+      padding: 14px 14px calc(120px + env(safe-area-inset-bottom));
     }
     .card {
       background: var(--panel);
@@ -212,15 +212,15 @@
   <main id="app"></main>
 
   <nav class="bottom-nav">
-    <button data-tab="achievements" class="active">Achievements</button>
-    <button data-tab="post">Post</button>
-    <button data-tab="live">Live</button>
-    <button data-tab="chat">Chat</button>
-    <button data-tab="challenges">Challenges</button>
+    <button type="button" data-tab="achievements" class="active">Achievements</button>
+    <button type="button" data-tab="post">Post</button>
+    <button type="button" data-tab="live">Live</button>
+    <button type="button" data-tab="chat">Chat</button>
+    <button type="button" data-tab="challenges">Challenges</button>
   </nav>
 
   <script>
-    const STORAGE_KEY = "alpha_v4_en_state";
+    const STORAGE_KEY = "alpha_v6_en_state";
     const defaultState = {
       tab: "achievements",
       ap: 1250,
@@ -262,23 +262,38 @@
       ]
     };
 
-    let state = loadState();
-    function loadState() {
-        try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? { ...defaultState, ...JSON.parse(raw) } : JSON.parse(JSON.stringify(defaultState));
-    } catch {
+    function cloneDefault() {
       return JSON.parse(JSON.stringify(defaultState));
     }
-    
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return cloneDefault();
+        const parsed = JSON.parse(raw);
+        return {
+          ...cloneDefault(),
+          ...parsed,
+          posts: Array.isArray(parsed.posts) ? parsed.posts : cloneDefault().posts,
+          chat: Array.isArray(parsed.chat) ? parsed.chat : cloneDefault().chat
+        };
+      } catch (e) {
+        return cloneDefault();
+      }
+    }
+
+    let state = loadState();
+
     function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
     }
 
     function computeRealRate() {
       const totals = state.posts.reduce((acc, p) => {
-        acc.real += p.real;
-        acc.fake += p.fake;
+        acc.real += Number(p.real || 0);
+        acc.fake += Number(p.fake || 0);
         return acc;
       }, { real: 0, fake: 0 });
       const denom = totals.real + totals.fake;
@@ -286,7 +301,10 @@
     }
 
     function renderHeader() {
-      document.getElementById("apBalance").textContent = `${state.ap.toLocaleString()} AP`; document.getElementById("realRate").textContent = `${computeRealRate()}% Real`;
+      const apEl = document.getElementById("apBalance");
+      const realEl = document.getElementById("realRate");
+      if (apEl) apEl.textContent = `${Number(state.ap || 0).toLocaleString()} AP`;
+      if (realEl) realEl.textContent = `${computeRealRate()}% Real`;
       document.querySelectorAll("nav.bottom-nav button").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.tab === state.tab);
       });
@@ -295,9 +313,96 @@
     function render() {
       renderHeader();
       const app = document.getElementById("app");
+      if (!app) return;
 
       if (state.tab === "achievements") {
         app.innerHTML = state.posts.map((p) => `
           <article class="card">
             <div class="row">
-              <div>
+              <div><strong>${p.author}</strong> <span class="muted">• ${p.when}</span></div>
+              <span class="badge ${p.badgeClass}">${p.status}</span>
+            </div>
+            <p class="post-text">${p.text}</p>
+            <div class="muted">Category: ${p.category} • ${p.views} views • ${p.shares} shares</div>
+            <div class="actions">
+              <button type="button" onclick="reactPost(${p.id}, 'fires')">🔥 ${p.fires}</button>
+              <button type="button" onclick="reactPost(${p.id}, 'real')">✓ Real (${p.real})</button>
+              <button type="button" onclick="reactPost(${p.id}, 'fake')">⚠ Fake (${p.fake})</button>
+              <button type="button" onclick="sharePost(${p.id})">↗ Share</button>
+            </div>
+            <div class="comments">
+              ${(p.comments || []).map((c) => `<div class="comment-item">• ${c}</div>`).join("")}
+            </div>
+            <form class="comment-form" onsubmit="addComment(event, ${p.id})">
+              <input name="comment" placeholder="Write a comment (+10 AP)..." required />
+              <button type="submit">Send</button>
+            </form>
+          </article>
+        `).join("");
+      } else if (state.tab === "post") {
+        app.innerHTML = `
+          <form class="card stack" onsubmit="createPost(event)">
+            <h3 style="margin:0;">New Proof Post</h3>
+            <input name="author" value="Klevis Drakonel" required />
+            <select name="category">
+              <option value="Gym">Gym</option>
+              <option value="Finance">Finance</option>
+              <option value="Mindset">Mindset</option>
+            </select>
+            <textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea>
+            <button class="primary" type="submit">Publish (+50 AP)</button>
+          </form>
+        `;
+      } else if (state.tab === "live") {
+        app.innerHTML = `
+          <div class="card stack">
+            <div class="row">
+              <h3 style="margin:0;">Live Proof Sessions</h3>
+              <span class="badge live">LIVE PROVEN</span>
+            </div>
+            <p class="muted">No active broadcast right now. Start a check-in from the Post tab to log proof.</p>
+          </div>
+        `;
+      } else if (state.tab === "chat") {
+        app.innerHTML = `
+          <div class="card stack">
+            <h3 style="margin:0;">Members Chat</h3>
+            ${state.chat.map((m) => `<div class="comment-item"><strong>${m.author}:</strong>${m.text}</div>`).join("")}
+            <form class="comment-form" onsubmit="sendChat(event)">
+              <input name="msg" placeholder="Type a message..." required />
+              <button type="submit">Send</button>
+            </form>
+          </div>
+        `;
+      } else {
+        app.innerHTML = `
+          <div class="card stack">
+            <h3 style="margin:0;">Active Challenges</h3>
+            <div class="row"><span>30-Day Training Streak</span><span class="pill gold">+300 AP</span></div>
+            <div class="row"><span>Zero Impulse Spending Week</span><span class="pill gold">+200 AP</span></div>
+            <div class="row"><span>Daily Reading & Notes</span><span class="pill gold">+150 AP</span></div>
+          </div>
+        `;
+      }
+    }
+
+    function reactPost(id, field) {
+      const post = state.posts.find((p) => p.id === id);
+      if (!post) return;
+      post[field] = Number(post[field] || 0) + 1;
+      state.ap = Number(state.ap || 0) + 5;
+      saveState();
+      render();
+    }
+
+    function sharePost(id) {
+      const post = state.posts.find((p) => p.id === id);
+      if (!post) return;
+      post.shares = Number(post.shares || 0) + 1;
+      saveState();
+      render();
+    }
+
+    function addComment(e, id) {
+      e.preventDefault();
+      const val = e.target.elements.comment.value.trim
