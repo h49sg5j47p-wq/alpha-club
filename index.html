@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Alpha — Discipline • Wealth • Mastery</title>
-  <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#d4af37" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -290,3 +289,190 @@
       } catch (e) {
         return cloneDefault();
       }
+    }
+
+    let state = loadState();
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function computeRealRate() {
+      const totals = state.posts.reduce((acc, p) => {
+        acc.real += Number(p.real || 0);
+        acc.fake += Number(p.fake || 0);
+        return acc;
+      }, { real: 0, fake: 0 });
+      const denom = totals.real + totals.fake;
+      return denom ? Math.round((totals.real / denom) * 100) : 98;
+    }
+
+    function renderHeader() {
+      const apEl = document.getElementById("apBalance");
+      const realEl = document.getElementById("realRate");
+      if (apEl) apEl.textContent = `${Number(state.ap || 0).toLocaleString()} AP`;
+      if (realEl) realEl.textContent = `${computeRealRate()}% Real`;
+      document.querySelectorAll("#nav button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === state.tab);
+      });
+    }
+
+    function render() {
+      renderHeader();
+      const app = document.getElementById("app");
+      if (!app) return;
+
+      if (state.tab === "achievements") {
+        app.innerHTML = state.posts.map((p) => `
+          <article class="card">
+            <div class="row">
+              <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when)}</span></div>
+              <span class="badge ${esc(p.badgeClass)}">${esc(p.status)}</span>
+            </div>
+            <p class="post-text">${esc(p.text)}</p>
+            <div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${Number(p.shares || 0)} shares</div>
+            <div class="actions">
+              <button type="button" onclick="reactPost(${Number(p.id)}, 'fires')">🔥 ${Number(p.fires || 0)}</button>
+              <button type="button" onclick="reactPost(${Number(p.id)}, 'real')">✓ Real (${Number(p.real || 0)})</button>
+              <button type="button" onclick="reactPost(${Number(p.id)}, 'fake')">⚠ Fake (${Number(p.fake || 0)})</button>
+              <button type="button" onclick="sharePost(${Number(p.id)})">↗ Share</button>
+            </div>
+            <div class="comments">
+              ${(p.comments || []).map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}
+            </div>
+            <form class="comment-form" onsubmit="addComment(event, ${Number(p.id)})">
+              <input name="comment" placeholder="Write a comment (+10 AP)..." required />
+              <button type="submit">Send</button>
+            </form>
+          </article>
+        `).join("");
+      } else if (state.tab === "post") {
+        app.innerHTML = `
+          <form class="card stack" onsubmit="createPost(event)">
+            <h3 style="margin:0;">New Proof Post</h3>
+            <input name="author" value="Klevis Drakonel" required />
+            <select name="category">
+              <option value="Gym">Gym</option>
+              <option value="Finance">Finance</option>
+              <option value="Mindset">Mindset</option>
+            </select>
+            <textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea>
+            <button class="primary" type="submit">Publish (+50 AP)</button>
+          </form>
+        `;
+      } else if (state.tab === "live") {
+        app.innerHTML = `
+          <div class="card stack">
+            <div class="row">
+              <h3 style="margin:0;">Live Proof Sessions</h3>
+              <span class="badge live">LIVE PROVEN</span>
+            </div>
+            <p class="muted">No active broadcast right now. Start a check-in from the Post tab to log proof.</p>
+          </div>
+        `;
+      } else if (state.tab === "chat") {
+        app.innerHTML = `
+          <div class="card stack">
+            <h3 style="margin:0;">Members Chat</h3>
+            ${state.chat.map((m) => `<div class="comment-item"><strong>${esc(m.author)}:</strong> ${esc(m.text)}</div>`).join("")}
+            <form class="comment-form" onsubmit="sendChat(event)">
+              <input name="msg" placeholder="Type a message..." required />
+              <button type="submit">Send</button>
+            </form>
+          </div>
+        `;
+      } else {
+        app.innerHTML = `
+          <div class="card stack">
+            <h3 style="margin:0;">Active Challenges</h3>
+            <div class="row"><span>30-Day Training Streak</span><span class="pill gold">+300 AP</span></div>
+            <div class="row"><span>Zero Impulse Spending Week</span><span class="pill gold">+200 AP</span></div>
+            <div class="row"><span>Daily Reading & Notes</span><span class="pill gold">+150 AP</span></div>
+          </div>
+        `;
+      }
+    }
+
+    function reactPost(id, field) {
+      const post = state.posts.find((p) => p.id === id);
+      if (!post) return;
+      post[field] = Number(post[field] || 0) + 1;
+      state.ap = Number(state.ap || 0) + 5;
+      saveState();
+      render();
+    }
+
+    function sharePost(id) {
+      const post = state.posts.find((p) => p.id === id);
+      if (!post) return;
+      post.shares = Number(post.shares || 0) + 1;
+      saveState();
+      render();
+    }
+
+    function addComment(e, id) {
+      e.preventDefault();
+      const val = e.target.elements.comment.value.trim();
+      if (!val) return;
+      const post = state.posts.find((p) => p.id === id);
+      if (!post) return;
+      post.comments = post.comments || [];
+      post.comments.push(val);
+      state.ap = Number(state.ap || 0) + 10;
+      saveState();
+      render();
+    }
+
+    function createPost(e) {
+      e.preventDefault();
+      const f = e.target.elements;
+      state.posts.unshift({
+        id: Date.now(),
+        author: f.author.value.trim() || "Klevis Drakonel",
+        when: "Just now",
+        status: "PENDING PROOF",
+        badgeClass: "verified",
+        text: f.text.value.trim(),
+        category: f.category.value,
+        views: 1,
+        shares: 0,
+        fires: 0,
+        real: 0,
+        fake: 0,
+        comments: []
+      });
+      state.ap = Number(state.ap || 0) + 50;
+      state.tab = "achievements";
+      saveState();
+      render();
+    }
+
+    function sendChat(e) {
+      e.preventDefault();
+      const val = e.target.elements.msg.value.trim();
+      if (!val) return;
+      state.chat.push({ author: "Klevis Drakonel", text: val });
+      saveState();
+      render();
+    }
+
+    document.querySelectorAll("#nav button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.tab = btn.dataset.tab;
+        saveState();
+        render();
+      });
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        regs.forEach((reg) => reg.unregister());
+      }).catch(() => {});
+    }
+
+    render();
+  </script>
+</body>
+</html>
