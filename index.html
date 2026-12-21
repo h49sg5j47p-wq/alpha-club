@@ -1127,30 +1127,31 @@
       e.preventDefault();
       const val = e.target.elements.comment.value.trim();
       if (!val) return;
-      const post = state.posts.find((p) => String(p.id) === String(id));
-      if (!post) return;
 
-      if (sb && currentUser) {
-        try {
-          const { error } = await sb.from("comments").insert({
-            post_id: id,
-            user_id: currentUser.id,
-            author: currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member",
-            body: val
-          });
-          if (!error) {
-            e.target.reset();
-            await syncFromSupabase();
-            return;
-          }
-        } catch (err) {}
+      if (!sb || !currentUser) {
+        statusMessage = "Sign in first so comments save to Supabase.";
+        render();
+        return;
       }
 
-      post.comments = post.comments || [];
-      post.comments.push(val);
-      state.ap = Number(state.ap || 0) + 10;
-      saveState();
-      render();
+      const authorName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
+      const { error } = await sb.from("comments").insert({
+        post_id: id,
+        user_id: currentUser.id,
+        author: authorName,
+        body: val
+      });
+
+      if (error) {
+        statusMessage = "Comment DB error: " + error.message;
+        alert("Comment failed: " + error.message);
+        render();
+        return;
+      }
+
+      e.target.reset();
+      statusMessage = "Comment saved.";
+      await syncFromSupabase();
     }
 
     async function createPost(e) {
