@@ -516,6 +516,7 @@
               <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${Number(p.fires || 0)}</button>
               <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${Number(p.real || 0)})</button>
               <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${Number(p.fake || 0)})</button>
+              <button type="button" class="sm" onclick="sharePost('${esc(p.id)}')">↗ Share (${Number(p.shares || 0)})</button>
               ${isOwner ? `<button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>` : ""}
             </div>
             <div class="comments">
@@ -1076,10 +1077,48 @@
       render();
     }
 
-    function sharePost(id) {
+    async function sharePost(id) {
       const post = state.posts.find((p) => String(p.id) === String(id));
       if (!post) return;
+
+      const baseUrl = `${window.location.origin}${window.location.pathname}`;
+      const shareUrl = `${baseUrl}?post=${encodeURIComponent(id)}`;
+      const shareText = `${post.author}: ${post.text || "Alpha proof post"}`;
+
+      let sharedOrCopied = false;
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: "Alpha Proof",
+            text: shareText,
+            url: shareUrl
+          });
+          sharedOrCopied = true;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+
+      if (!sharedOrCopied && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          sharedOrCopied = true;
+        } catch (e) {}
+      }
+
       post.shares = Number(post.shares || 0) + 1;
+
+      if (sb) {
+        try {
+          await sb.from("posts").update({ shares: post.shares }).eq("id", id);
+        } catch (e) {}
+      }
+
+      statusMessage = sharedOrCopied
+        ? "Link copied / ready to share."
+        : `Share link: ${shareUrl}`;
+
       saveState();
       render();
     }
@@ -1226,6 +1265,10 @@
           await loadProfileStats();
         }
         await syncFromSupabase();
+        const postParam = new URLSearchParams(window.location.search).get("post");
+        if (postParam && state.posts.some((p) => String(p.id) === String(postParam))) {
+          openPostModal(postParam);
+        }
         setupRealtime();
         render();
       });
