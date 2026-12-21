@@ -266,7 +266,13 @@
     const SUPABASE_URL = "https://pcbgpkouzrlcdmgsvbvr.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_xdzv2Xev7iiOHcZgxI-MSw_YISqSuGU";
     const sb = window.supabase
-      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true
+          }
+        })
       : null;
 
     const STORAGE_KEY = "alpha_v6_en_state";
@@ -320,6 +326,16 @@
     let authOpen = false;
     let statusMessage = "";
     let realtimeChannels = [];
+    let isPublishing = false;
+
+    function getCleanRedirectUrl() {
+      const origin = window.location.origin;
+      const pathname = window.location.pathname || "/";
+      if (!origin || origin.includes("localhost") || origin.includes("127.0.0.1")) {
+        return undefined;
+      }
+      return `${origin}${pathname}`;
+    }
 
     function esc(str) {
       return String(str ?? "")
@@ -399,8 +415,8 @@
             <button type="button" onclick="toggleAuth()">Close</button>
           </div>
           <div class="auth-grid">
-            <input name="email" type="email" placeholder="Email" required />
-            <input name="password" type="password" placeholder="Password (min 6 chars)" minlength="6" required />
+            <input name="email" type="email" placeholder="Email" autocomplete="email" required />
+            <input name="password" type="password" placeholder="Password (min 6 chars)" minlength="6" autocomplete="current-password" required />
           </div>
           <input name="username" placeholder="Username (for new accounts, e.g. Klevis Drakonel)" />
           <div class="actions">
@@ -481,7 +497,9 @@
             <textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea>
             <label class="muted">Proof Photo or Video (uploaded to alpha-media when signed in)</label>
             <input name="media" type="file" accept="image/*,video/*" />
-            <button class="primary" type="submit">Publish (+50 AP)</button>
+            <button class="primary" type="submit" ${isPublishing ? "disabled" : ""}>
+              ${isPublishing ? "Publishing..." : "Publish (+50 AP)"}
+            </button>
           </form>
         `;
       } else if (state.tab === "live") {
@@ -555,19 +573,27 @@
       const email = e.target.elements.email.value.trim();
       const password = e.target.elements.password.value;
       const username = e.target.elements.username.value.trim();
+      const redirectTo = getCleanRedirectUrl();
 
       try {
         if (mode === "signup") {
-          const { data, error } = await sb.auth.signUp({ email, password });
+          const signUpOptions = redirectTo ? { emailRedirectTo: redirectTo } : undefined;
+          const { data, error } = await sb.auth.signUp({
+            email,
+            password,
+            options: signUpOptions
+          });
           if (error) throw error;
-          if (data.user) {
+          if (data.user && data.session) {
             await sb.from("profiles").upsert({
               id: data.user.id,
               username: username || email.split("@")[0],
               ap_points: 1250
             }, { onConflict: "id" });
           }
-          statusMessage = "Account created. Check email if confirmation is enabled, or sign in.";
+          statusMessage = data.session
+            ? "Account created and signed in."
+            : "Account created. Check email to confirm, or sign in.";
         } else {
           const { error } = await sb.auth.signInWithPassword({ email, password });
           if (error) throw error;
@@ -726,6 +752,10 @@
 
     async function createPost(e) {
       e.preventDefault();
+      if (isPublishing) return;
+      isPublishing = true;
+      render();
+
       const f = e.target.elements;
       const author = f.author.value.trim() || currentProfile?.username || "Klevis Drakonel";
       const category = f.category.value;
@@ -756,6 +786,7 @@
           if (!error) {
             state.tab = "achievements";
             statusMessage = "Published to Supabase.";
+            isPublishing = false;
             await syncFromSupabase();
             return;
           }
@@ -782,6 +813,7 @@
       state.ap = Number(state.ap || 0) + 50;
       state.tab = "achievements";
       saveState();
+      isPublishing = false;
       render();
     }
 
