@@ -264,13 +264,13 @@
 
     let state = loadState();
     function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        return raw ? { ...defaultState, ...JSON.parse(raw) } : structuredClone(defaultState);
-      } catch {
-        return structuredClone(defaultState);
-      }
+        try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? { ...defaultState, ...JSON.parse(raw) } : JSON.parse(JSON.stringify(defaultState));
+    } catch {
+      return JSON.parse(JSON.stringify(defaultState));
     }
+    
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
