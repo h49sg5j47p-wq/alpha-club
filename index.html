@@ -96,6 +96,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      flex-wrap: wrap;
     }
     .muted { color: var(--muted); font-size: 13px; }
     .badge {
@@ -122,6 +123,20 @@
       margin: 12px 0 10px;
       font-size: 16px;
       line-height: 1.45;
+    }
+    .media-box {
+      margin: 10px 0;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #07080a;
+    }
+    .media-box img,
+    .media-box video {
+      display: block;
+      width: 100%;
+      max-height: 440px;
+      object-fit: cover;
     }
     .actions {
       display: flex;
@@ -172,6 +187,32 @@
     .comment-form input { flex: 1; }
     .comment-form button { width: auto; flex-shrink: 0; }
     .stack { display: flex; flex-direction: column; gap: 10px; }
+    .auth-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .auth-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .notice {
+      font-size: 13px;
+      color: var(--gold);
+      margin-top: 6px;
+    }
+    @media (max-width: 600px) {
+      .auth-grid { grid-template-columns: 1fr; }
+    }
     nav.bottom-nav {
       position: fixed;
       left: 0;
@@ -220,7 +261,14 @@
     <button type="button" data-tab="challenges">Challenges</button>
   </nav>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
+    const SUPABASE_URL = "https://pcbgpkouzrlcdmgsvbvr.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_xdzv2Xev7iiOHcZgxI-MSw_YISqSuGU";
+    const sb = window.supabase
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
     const STORAGE_KEY = "alpha_v6_en_state";
     const defaultState = {
       tab: "achievements",
@@ -234,6 +282,8 @@
           badgeClass: "verified",
           text: "50 minutes strength training + 30 minutes walk. Discipline always wins.",
           category: "Gym",
+          media_url: "",
+          media_type: "",
           views: 180,
           shares: 6,
           fires: 24,
@@ -249,6 +299,8 @@
           badgeClass: "live",
           text: "Closed the monthly budget and allocated 25% to long-term investing.",
           category: "Finance",
+          media_url: "",
+          media_type: "",
           views: 240,
           shares: 9,
           fires: 31,
@@ -262,6 +314,12 @@
         { author: "Elena M.", text: "Daily targets done." }
       ]
     };
+
+    let currentUser = null;
+    let currentProfile = null;
+    let authOpen = false;
+    let statusMessage = "";
+    let realtimeChannels = [];
 
     function esc(str) {
       return String(str ?? "")
@@ -301,8 +359,8 @@
 
     function computeRealRate() {
       const totals = state.posts.reduce((acc, p) => {
-        acc.real += Number(p.real || 0);
-        acc.fake += Number(p.fake || 0);
+        acc.real += Number(p.real ?? p.real_count ?? 0);
+        acc.fake += Number(p.fake ?? p.fake_count ?? 0);
         return acc;
       }, { real: 0, fake: 0 });
       const denom = totals.real + totals.fake;
@@ -312,11 +370,63 @@
     function renderHeader() {
       const apEl = document.getElementById("apBalance");
       const realEl = document.getElementById("realRate");
-      if (apEl) apEl.textContent = `${Number(state.ap || 0).toLocaleString()} AP`;
+      const apValue = currentProfile?.ap_points ?? state.ap ?? 0;
+      if (apEl) apEl.textContent = `${Number(apValue).toLocaleString()} AP`;
       if (realEl) realEl.textContent = `${computeRealRate()}% Real`;
       document.querySelectorAll("#nav button").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.tab === state.tab);
       });
+    }
+
+    function renderMedia(p) {
+      if (!p.media_url) return "";
+      const safeUrl = esc(p.media_url);
+      if (p.media_type === "video") {
+        return `<div class="media-box"><video src="${safeUrl}" controls playsinline preload="metadata"></video></div>`;
+      }
+      return `<div class="media-box"><img src="${safeUrl}" alt="Proof media" loading="lazy" /></div>`;
+    }
+
+    function renderAuthBar() {
+      const label = currentUser
+        ? `Signed in: <strong>${esc(currentProfile?.username || currentUser.email)}</strong>`
+        : `Guest mode (local preview) • Sign in for Supabase sync & media upload`;
+
+      const panel = authOpen && !currentUser ? `
+        <form class="card stack" onsubmit="handleAuthSubmit(event)">
+          <div class="row">
+            <h3 style="margin:0;">Member Auth</h3>
+            <button type="button" onclick="toggleAuth()">Close</button>
+          </div>
+          <div class="auth-grid">
+            <input name="email" type="email" placeholder="Email" required />
+            <input name="password" type="password" placeholder="Password (min 6 chars)" minlength="6" required />
+          </div>
+          <input name="username" placeholder="Username (for new accounts, e.g. Klevis Drakonel)" />
+          <div class="actions">
+            <button class="primary" type="submit" name="mode" value="signin">Sign In</button>
+            <button type="submit" name="mode" value="signup">Create Account</button>
+          </div>
+        </form>
+      ` : "";
+
+      const notice = statusMessage ? `<div class="notice">${esc(statusMessage)}</div>` : "";
+
+      return `
+        <div class="auth-bar">
+          <div>
+            <div class="muted">${label}</div>
+            ${notice}
+          </div>
+          <div class="actions" style="margin:0;">
+            ${currentUser
+              ? `<button type="button" onclick="signOutAlpha()">Sign Out</button>`
+              : `<button type="button" class="primary" onclick="toggleAuth()">${authOpen ? "Hide Auth" : "Sign In / Join"}</button>`
+            }
+          </div>
+        </div>
+        ${panel}
+      `;
     }
 
     function render() {
@@ -324,46 +434,58 @@
       const app = document.getElementById("app");
       if (!app) return;
 
+      let content = renderAuthBar();
+
       if (state.tab === "achievements") {
-        app.innerHTML = state.posts.map((p) => `
-          <article class="card">
-            <div class="row">
-              <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when)}</span></div>
-              <span class="badge ${esc(p.badgeClass)}">${esc(p.status)}</span>
-            </div>
-            <p class="post-text">${esc(p.text)}</p>
-            <div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${Number(p.shares || 0)} shares</div>
-            <div class="actions">
-              <button type="button" onclick="reactPost(${Number(p.id)}, 'fires')">🔥 ${Number(p.fires || 0)}</button>
-              <button type="button" onclick="reactPost(${Number(p.id)}, 'real')">✓ Real (${Number(p.real || 0)})</button>
-              <button type="button" onclick="reactPost(${Number(p.id)}, 'fake')">⚠ Fake (${Number(p.fake || 0)})</button>
-              <button type="button" onclick="sharePost(${Number(p.id)})">↗ Share</button>
-            </div>
-            <div class="comments">
-              ${(p.comments || []).map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}
-            </div>
-            <form class="comment-form" onsubmit="addComment(event, ${Number(p.id)})">
-              <input name="comment" placeholder="Write a comment (+10 AP)..." required />
-              <button type="submit">Send</button>
-            </form>
-          </article>
-        `).join("");
+        content += state.posts.map((p) => {
+          const realCount = Number(p.real ?? p.real_count ?? 0);
+          const fakeCount = Number(p.fake ?? p.fake_count ?? 0);
+          const fireCount = Number(p.fires ?? p.fire_count ?? 0);
+          const comments = Array.isArray(p.comments) ? p.comments : [];
+          return `
+            <article class="card">
+              <div class="row">
+                <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when || "Just now")}</span></div>
+                <span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span>
+              </div>
+              <p class="post-text">${esc(p.text)}</p>
+              ${renderMedia(p)}
+              <div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${Number(p.shares || 0)} shares</div>
+              <div class="actions">
+                <button type="button" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button>
+                <button type="button" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button>
+                <button type="button" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button>
+                <button type="button" onclick="sharePost('${esc(p.id)}')">↗ Share</button>
+              </div>
+              <div class="comments">
+                ${comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}
+              </div>
+              <form class="comment-form" onsubmit="addComment(event, '${esc(p.id)}')">
+                <input name="comment" placeholder="Write a comment (+10 AP)..." required />
+                <button type="submit">Send</button>
+              </form>
+            </article>
+          `;
+        }).join("");
       } else if (state.tab === "post") {
-        app.innerHTML = `
+        const defaultAuthor = currentProfile?.username || "Klevis Drakonel";
+        content += `
           <form class="card stack" onsubmit="createPost(event)">
             <h3 style="margin:0;">New Proof Post</h3>
-            <input name="author" value="Klevis Drakonel" required />
+            <input name="author" value="${esc(defaultAuthor)}" required />
             <select name="category">
               <option value="Gym">Gym</option>
               <option value="Finance">Finance</option>
               <option value="Mindset">Mindset</option>
             </select>
             <textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea>
+            <label class="muted">Proof Photo or Video (uploaded to alpha-media when signed in)</label>
+            <input name="media" type="file" accept="image/*,video/*" />
             <button class="primary" type="submit">Publish (+50 AP)</button>
           </form>
         `;
       } else if (state.tab === "live") {
-        app.innerHTML = `
+        content += `
           <div class="card stack">
             <div class="row">
               <h3 style="margin:0;">Live Proof Sessions</h3>
@@ -373,7 +495,7 @@
           </div>
         `;
       } else if (state.tab === "chat") {
-        app.innerHTML = `
+        content += `
           <div class="card stack">
             <h3 style="margin:0;">Members Chat</h3>
             ${state.chat.map((m) => `<div class="comment-item"><strong>${esc(m.author)}:</strong> ${esc(m.text)}</div>`).join("")}
@@ -384,7 +506,7 @@
           </div>
         `;
       } else {
-        app.innerHTML = `
+        content += `
           <div class="card stack">
             <h3 style="margin:0;">Active Challenges</h3>
             <div class="row"><span>30-Day Training Streak</span><span class="pill gold">+300 AP</span></div>
@@ -393,11 +515,171 @@
           </div>
         `;
       }
+
+      app.innerHTML = content;
     }
 
-    function reactPost(id, field) {
-      const post = state.posts.find((p) => p.id === id);
+    function toggleAuth() {
+      authOpen = !authOpen;
+      render();
+    }
+
+    async function loadProfile(user) {
+      if (!sb || !user) {
+        currentProfile = null;
+        return;
+      }
+      const { data } = await sb
+        .from("profiles")
+        .select("id, username, ap_points")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (data) {
+        currentProfile = data;
+      } else {
+        const fallbackUsername = user.email ? user.email.split("@")[0] : "Alpha Member";
+        const { data: created } = await sb
+          .from("profiles")
+          .upsert({ id: user.id, username: fallbackUsername, ap_points: state.ap || 1250 }, { onConflict: "id" })
+          .select("id, username, ap_points")
+          .maybeSingle();
+        currentProfile = created || { id: user.id, username: fallbackUsername, ap_points: state.ap || 1250 };
+      }
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      if (!sb) return;
+      const mode = e.submitter?.value || "signin";
+      const email = e.target.elements.email.value.trim();
+      const password = e.target.elements.password.value;
+      const username = e.target.elements.username.value.trim();
+
+      try {
+        if (mode === "signup") {
+          const { data, error } = await sb.auth.signUp({ email, password });
+          if (error) throw error;
+          if (data.user) {
+            await sb.from("profiles").upsert({
+              id: data.user.id,
+              username: username || email.split("@")[0],
+              ap_points: 1250
+            }, { onConflict: "id" });
+          }
+          statusMessage = "Account created. Check email if confirmation is enabled, or sign in.";
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          statusMessage = "Signed in to Supabase.";
+          authOpen = false;
+        }
+      } catch (err) {
+        statusMessage = err.message || "Auth error.";
+      }
+      render();
+    }
+
+    async function signOutAlpha() {
+      if (!sb) return;
+      await sb.auth.signOut();
+      currentUser = null;
+      currentProfile = null;
+      statusMessage = "Signed out.";
+      render();
+    }
+
+    async function uploadMediaAlpha(file) {
+      if (!sb || !currentUser) throw new Error("Sign in first to upload media.");
+      const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+      const path = `${currentUser.id}/${Date.now()}.${ext}`;
+
+      const { error } = await sb.storage
+        .from("alpha-media")
+        .upload(path, file, { cacheControl: "3600", upsert: false });
+      if (error) throw error;
+
+      const { data } = sb.storage.from("alpha-media").getPublicUrl(path);
+      return {
+        url: data.publicUrl,
+        type: file.type.startsWith("video/") ? "video" : "image"
+      };
+    }
+
+    async function syncFromSupabase() {
+      if (!sb) return;
+      try {
+        const [{ data: posts }, { data: comments }, { data: chat }] = await Promise.all([
+          sb.from("posts").select("*").order("created_at", { ascending: false }).limit(50),
+          sb.from("comments").select("*").order("created_at", { ascending: true }).limit(300),
+          sb.from("chat_messages").select("*").order("created_at", { ascending: true }).limit(100)
+        ]);
+
+        if (Array.isArray(posts) && posts.length) {
+          const commentMap = {};
+          (comments || []).forEach((c) => {
+            commentMap[c.post_id] = commentMap[c.post_id] || [];
+            commentMap[c.post_id].push(c.author ? `${c.author}: ${c.body}` : c.body);
+          });
+
+          state.posts = posts.map((p) => ({
+            id: p.id,
+            author: p.author_name || p.author || "Alpha Member",
+            when: p.created_at ? new Date(p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today",
+            status: p.status || "VERIFIED PROOF",
+            badgeClass: p.badge_class || "verified",
+            text: p.body || p.text || "",
+            category: p.category || "Mindset",
+            media_url: p.media_url || "",
+            media_type: p.media_type || "",
+            views: p.views ?? 1,
+            shares: p.shares ?? 0,
+            fires: p.fire_count ?? 0,
+            real: p.real_count ?? 0,
+            fake: p.fake_count ?? 0,
+            comments: commentMap[p.id] || []
+          }));
+        }
+
+        if (Array.isArray(chat) && chat.length) {
+          state.chat = chat.map((m) => ({
+            author: m.author_name || m.author || "Alpha Member",
+            text: m.body || m.text || ""
+          }));
+        }
+
+        saveState();
+        render();
+      } catch (e) {}
+    }
+
+    function setupRealtime() {
+      if (!sb || realtimeChannels.length) return;
+      const ch = sb.channel("alpha-live-sync")
+        .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, () => syncFromSupabase())
+        .on("postgres_changes", { event: "*", schema: "public", table: "comments" }, () => syncFromSupabase())
+        .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => syncFromSupabase())
+        .subscribe();
+      realtimeChannels.push(ch);
+    }
+
+    async function reactPost(id, field) {
+      const post = state.posts.find((p) => String(p.id) === String(id));
       if (!post) return;
+
+      if (sb && currentUser && (field === "real" || field === "fake")) {
+        try {
+          const { error } = await sb.from("post_votes").upsert(
+            { post_id: id, user_id: currentUser.id, vote_type: field },
+            { onConflict: "post_id,user_id" }
+          );
+          if (!error) {
+            await syncFromSupabase();
+            return;
+          }
+        } catch (e) {}
+      }
+
       post[field] = Number(post[field] || 0) + 1;
       state.ap = Number(state.ap || 0) + 5;
       saveState();
@@ -405,19 +687,36 @@
     }
 
     function sharePost(id) {
-      const post = state.posts.find((p) => p.id === id);
+      const post = state.posts.find((p) => String(p.id) === String(id));
       if (!post) return;
       post.shares = Number(post.shares || 0) + 1;
       saveState();
       render();
     }
 
-    function addComment(e, id) {
+    async function addComment(e, id) {
       e.preventDefault();
       const val = e.target.elements.comment.value.trim();
       if (!val) return;
-      const post = state.posts.find((p) => p.id === id);
+      const post = state.posts.find((p) => String(p.id) === String(id));
       if (!post) return;
+
+      if (sb && currentUser) {
+        try {
+          const { error } = await sb.from("comments").insert({
+            post_id: id,
+            user_id: currentUser.id,
+            author: currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member",
+            body: val
+          });
+          if (!error) {
+            e.target.reset();
+            await syncFromSupabase();
+            return;
+          }
+        } catch (err) {}
+      }
+
       post.comments = post.comments || [];
       post.comments.push(val);
       state.ap = Number(state.ap || 0) + 10;
@@ -425,17 +724,54 @@
       render();
     }
 
-    function createPost(e) {
+    async function createPost(e) {
       e.preventDefault();
       const f = e.target.elements;
+      const author = f.author.value.trim() || currentProfile?.username || "Klevis Drakonel";
+      const category = f.category.value;
+      const text = f.text.value.trim();
+      const file = f.media?.files?.[0] || null;
+
+      let media = { url: "", type: "" };
+      if (file && sb && currentUser) {
+        try {
+          media = await uploadMediaAlpha(file);
+        } catch (err) {
+          statusMessage = err.message || "Media upload failed.";
+        }
+      }
+
+      if (sb && currentUser) {
+        try {
+          const { error } = await sb.from("posts").insert({
+            user_id: currentUser.id,
+            author_name: author,
+            category,
+            body: text,
+            media_url: media.url,
+            media_type: media.type,
+            status: "PENDING PROOF",
+            badge_class: "verified"
+          });
+          if (!error) {
+            state.tab = "achievements";
+            statusMessage = "Published to Supabase.";
+            await syncFromSupabase();
+            return;
+          }
+        } catch (err) {}
+      }
+
       state.posts.unshift({
         id: Date.now(),
-        author: f.author.value.trim() || "Klevis Drakonel",
+        author,
         when: "Just now",
         status: "PENDING PROOF",
         badgeClass: "verified",
-        text: f.text.value.trim(),
-        category: f.category.value,
+        text,
+        category,
+        media_url: media.url,
+        media_type: media.type,
         views: 1,
         shares: 0,
         fires: 0,
@@ -449,11 +785,27 @@
       render();
     }
 
-    function sendChat(e) {
+    async function sendChat(e) {
       e.preventDefault();
       const val = e.target.elements.msg.value.trim();
       if (!val) return;
-      state.chat.push({ author: "Klevis Drakonel", text: val });
+
+      if (sb && currentUser) {
+        try {
+          const { error } = await sb.from("chat_messages").insert({
+            user_id: currentUser.id,
+            author_name: currentProfile?.username || currentUser.email?.split("@")[0] || "Klevis Drakonel",
+            body: val
+          });
+          if (!error) {
+            e.target.reset();
+            await syncFromSupabase();
+            return;
+          }
+        } catch (err) {}
+      }
+
+      state.chat.push({ author: currentProfile?.username || "Klevis Drakonel", text: val });
       saveState();
       render();
     }
@@ -473,6 +825,23 @@
     }
 
     render();
+
+    if (sb) {
+      sb.auth.getSession().then(async ({ data }) => {
+        currentUser = data?.session?.user || null;
+        if (currentUser) await loadProfile(currentUser);
+        await syncFromSupabase();
+        setupRealtime();
+        render();
+      });
+
+      sb.auth.onAuthStateChange(async (_event, session) => {
+        currentUser = session?.user || null;
+        if (currentUser) await loadProfile(currentUser);
+        else currentProfile = null;
+        render();
+      });
+    }
   </script>
 </body>
 </html>
