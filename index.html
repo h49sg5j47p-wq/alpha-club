@@ -133,6 +133,36 @@
       gap: 10px;
       flex-wrap: wrap;
     }
+    .user-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+      object-fit: cover;
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      background: var(--panel-2);
+      flex-shrink: 0;
+    }
+    .avatar.lg {
+      width: 72px;
+      height: 72px;
+    }
+    .avatar-fallback {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      color: var(--gold);
+      background: var(--gold-soft);
+      font-size: 14px;
+    }
+    .avatar-fallback.lg {
+      font-size: 24px;
+    }
     .muted { color: var(--muted); font-size: 13px; }
     .badge {
       padding: 6px 10px;
@@ -410,6 +440,7 @@
       : null;
 
     const STORAGE_KEY = "alpha_v6_en_state";
+    const AVATAR_CACHE_KEY = "alpha_avatar_by_user";
     const defaultState = {
       tab: "achievements",
       ap: 1250,
@@ -423,20 +454,52 @@
     let currentUser = null;
     let currentProfile = null;
     let membersList = [];
+    let avatarMap = loadAvatarCache();
     let selectedDmUserId = "";
     let privateMessages = [];
     let notificationsList = [];
     let chatMode = "group";
     let searchQuery = "";
+    let searchDebounceTimer = null;
     let notifModalOpen = false;
     let authOpen = false;
     let statusMessage = "";
     let realtimeChannels = [];
     let isPublishing = false;
+    let isUpdatingAvatar = false;
     let profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
     let followingIds = new Set();
     let openAnalyticsIds = new Set();
     let activePostModalId = null;
+
+    function loadAvatarCache() {
+      try {
+        const raw = localStorage.getItem(AVATAR_CACHE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveAvatarCache() {
+      try {
+        localStorage.setItem(AVATAR_CACHE_KEY, JSON.stringify(avatarMap));
+      } catch (e) {}
+    }
+
+    function getAvatarUrl(userId, fallbackUrl = "") {
+      if (fallbackUrl) return fallbackUrl;
+      if (userId && avatarMap[userId]) return avatarMap[userId];
+      return "";
+    }
+
+    function renderAvatar(name, url = "", sizeClass = "") {
+      const initials = (String(name || "A").trim().slice(0, 2) || "A").toUpperCase();
+      if (url) {
+        return `<img class="avatar ${sizeClass}" src="${esc(url)}" alt="${esc(name || "Avatar")}" loading="lazy" />`;
+      }
+      return `<span class="avatar avatar-fallback ${sizeClass}">${esc(initials)}</span>`;
+    }
 
     function getCleanRedirectUrl() {
       const origin = window.location.origin;
@@ -527,7 +590,7 @@
 
     async function requestPhoneNotifications() {
       if (!("Notification" in window)) {
-        statusMessage = "Browser doesn't support system notifications.";
+        statusMessage = "iOS Safari: Add to Home Screen for PWA alerts; in-app alerts are active.";
         render();
         return;
       }
@@ -628,7 +691,7 @@
       if (!root) return;
 
       if (notifModalOpen) {
-        const permLabel = ("Notification" in window) ? Notification.permission : "unsupported";
+        const permLabel = ("Notification" in window) ? Notification.permission : "PWA / in-app";
         root.innerHTML = `
           <div class="modal-backdrop" onclick="if(event.target===this) closePostModal()">
             <div class="modal-card stack">
@@ -637,7 +700,7 @@
                 <button type="button" class="sm" onclick="closePostModal()">Close</button>
               </div>
               <div class="actions" style="margin:0;">
-                <button type="button" class="sm primary" onclick="requestPhoneNotifications()">Enable Phone Alerts (${esc(permLabel)})</button>
+                <button type="button" class="sm primary" onclick="requestPhoneNotifications()">Phone Alerts (${esc(permLabel)})</button>
                 ${currentUser ? `<button type="button" class="sm" onclick="markAllNotificationsRead()">Mark all read</button>` : ""}
               </div>
               ${!currentUser
@@ -671,14 +734,18 @@
       }
       const isOwner = Boolean(currentUser && p.author_id === currentUser.id);
       const comments = Array.isArray(p.comments) ? p.comments : [];
+      const authorAvatar = getAvatarUrl(p.author_id);
 
       root.innerHTML = `
         <div class="modal-backdrop" onclick="if(event.target===this) closePostModal()">
           <div class="modal-card stack">
             <div class="row">
-              <div>
-                <strong>${esc(p.author)}</strong>
-                <span class="muted">• ${esc(p.when || "Just now")} • ${esc(p.category)}</span>
+              <div class="user-row">
+                ${renderAvatar(p.author, authorAvatar)}
+                <div>
+                  <strong>${esc(p.author)}</strong>
+                  <div class="muted">${esc(p.when || "Just now")} • ${esc(p.category)}</div>
+                </div>
               </div>
               <button type="button" class="sm" onclick="closePostModal()">Close</button>
             </div>
@@ -772,14 +839,44 @@
       return `
         <div class="search-bar">
           <input
+            id="alphaSearchInput"
             type="search"
             value="${esc(searchQuery)}"
             placeholder="Search posts, members, categories..."
-            oninput="searchQuery = this.value; render();"
+            oninput="handleSearchInput(this.value)"
           />
-          ${searchQuery ? `<button type="button" class="sm" onclick="searchQuery = ''; render();">Clear</button>` : ""}
+          ${searchQuery ? `<button type="button" class="sm" onclick="clearSearchInput()">Clear</button>` : ""}
         </div>
       `;
+    }
+
+    function handleSearchInput(val) {
+      searchQuery = val;
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = setTimeout(() => {
+        const el = document.getElementById("alphaSearchInput");
+        const activeId = document.activeElement?.id;
+        const selStart = el?.selectionStart;
+        const selEnd = el?.selectionEnd;
+        render();
+        if (activeId === "alphaSearchInput") {
+          const nextEl = document.getElementById("alphaSearchInput");
+          if (nextEl) {
+            nextEl.focus();
+            if (typeof selStart === "number" && typeof selEnd === "number") {
+              try { nextEl.setSelectionRange(selStart, selEnd); } catch (e) {}
+            }
+          }
+        }
+      }, 120);
+    }
+
+    function clearSearchInput() {
+      searchQuery = "";
+      clearTimeout(searchDebounceTimer);
+      render();
+      const el = document.getElementById("alphaSearchInput");
+      if (el) el.focus();
     }
 
     function render() {
@@ -816,11 +913,15 @@
             const isFollowing = followingIds.has(p.author_id);
             const isOwner = Boolean(currentUser && p.author_id === currentUser.id);
             const showAnalytics = openAnalyticsIds.has(String(p.id));
+            const authorAvatar = getAvatarUrl(p.author_id);
 
             return `
               <article class="card">
                 <div class="row">
-                  <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when || "Just now")}</span></div>
+                  <div class="user-row">
+                    ${renderAvatar(p.author, authorAvatar)}
+                    <div><strong>${esc(p.author)}</strong> <div class="muted">${esc(p.when || "Just now")}</div></div>
+                  </div>
                   <div class="actions" style="margin:0;">
                     ${canFollow
                       ? `
@@ -908,6 +1009,8 @@
             )
           : dmThread;
 
+        const selectedMember = others.find((m) => m.id === selectedDmUserId);
+
         content += `
           <div class="card stack">
             <div class="row">
@@ -929,12 +1032,15 @@
               : !currentUser
                 ? `<div class="muted">Sign in to use private messages.</div>`
                 : `
-                  <select onchange="selectedDmUserId = this.value; loadPrivateMessages().then(render);">
-                    ${others.length
-                      ? others.map((m) => `<option value="${esc(m.id)}" ${m.id === selectedDmUserId ? "selected" : ""}>${esc(m.username || m.id)}</option>`).join("")
-                      : `<option value="">No other members found</option>`
-                    }
-                  </select>
+                  <div class="user-row">
+                    ${renderAvatar(selectedMember?.username || "Member", getAvatarUrl(selectedDmUserId))}
+                    <select onchange="selectedDmUserId = this.value; loadPrivateMessages().then(render);">
+                      ${others.length
+                        ? others.map((m) => `<option value="${esc(m.id)}" ${m.id === selectedDmUserId ? "selected" : ""}>${esc(m.username || m.id)}</option>`).join("")
+                        : `<option value="">No other members found</option>`
+                      }
+                    </select>
+                  </div>
                   ${filteredDm.length
                     ? filteredDm.map((m) => `<div class="comment-item"><strong>${esc(m.sender_id === currentUser.id ? "You" : m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("")
                     : `<div class="muted">No private messages yet.</div>`
@@ -970,6 +1076,7 @@
           const myPhotos = myPosts.filter((p) => p.media_url && p.media_type !== "video");
           const myVideos = myPosts.filter((p) => p.media_url && p.media_type === "video");
           const apValue = Number(currentProfile?.ap ?? currentProfile?.ap_points ?? state.ap ?? 0);
+          const myAvatar = getAvatarUrl(currentUser.id, currentProfile?.avatar_url || "");
 
           const renderProfileTile = (p) => {
             const m = getPostMetrics(p);
@@ -998,12 +1105,25 @@
           content += `
             <div class="card stack">
               <div class="row">
-                <div>
-                  <h3 style="margin:0;">${esc(currentProfile?.username || currentUser.email)}</h3>
-                  <div class="muted">${myPosts.length} posts • ${myPhotos.length} photos • ${myVideos.length} videos</div>
+                <div class="user-row">
+                  ${renderAvatar(currentProfile?.username || currentUser.email, myAvatar, "lg")}
+                  <div>
+                    <h3 style="margin:0;">${esc(currentProfile?.username || currentUser.email)}</h3>
+                    <div class="muted">${myPosts.length} posts • ${myPhotos.length} photos • ${myVideos.length} videos</div>
+                  </div>
                 </div>
                 <span class="pill gold">${apValue.toLocaleString()} AP</span>
               </div>
+              <form class="stack" onsubmit="updateAvatar(event)">
+                <label class="muted">Profile Photo (upload image or paste URL)</label>
+                <input name="avatarFile" type="file" accept="image/*" />
+                <div class="comment-form" style="margin-top:0;">
+                  <input name="avatarUrl" type="url" value="${esc(myAvatar)}" placeholder="https://... (optional if uploading file)" />
+                  <button type="submit" class="primary" ${isUpdatingAvatar ? "disabled" : ""}>
+                    ${isUpdatingAvatar ? "Saving..." : "Save Photo"}
+                  </button>
+                </div>
+              </form>
               <div class="actions">
                 <span class="pill">Followers: ${profileStats.followers}</span>
                 <span class="pill">Following: ${profileStats.following}</span>
@@ -1061,11 +1181,71 @@
       renderPostModal();
     }
 
+    async function updateAvatar(e) {
+      e.preventDefault();
+      if (!sb || !currentUser || isUpdatingAvatar) return;
+      isUpdatingAvatar = true;
+      render();
+
+      const file = e.target.elements.avatarFile?.files?.[0] || null;
+      const typedUrl = (e.target.elements.avatarUrl?.value || "").trim();
+
+      let finalUrl = typedUrl;
+      if (file) {
+        try {
+          const uploaded = await uploadMediaAlpha(file);
+          finalUrl = uploaded.url;
+        } catch (err) {
+          statusMessage = "Avatar upload error: " + (err.message || "failed");
+          isUpdatingAvatar = false;
+          render();
+          return;
+        }
+      }
+
+      if (!finalUrl) {
+        statusMessage = "Choose an image file or enter a valid URL.";
+        isUpdatingAvatar = false;
+        render();
+        return;
+      }
+
+      avatarMap[currentUser.id] = finalUrl;
+      saveAvatarCache();
+      currentProfile = { ...(currentProfile || {}), id: currentUser.id, avatar_url: finalUrl };
+
+      try {
+        const { error } = await sb
+          .from("profiles")
+          .upsert({ id: currentUser.id, avatar_url: finalUrl }, { onConflict: "id" });
+        if (error) {
+          statusMessage = "Avatar saved locally (DB column avatar_url optional).";
+        } else {
+          statusMessage = "Profile photo updated.";
+        }
+      } catch (err) {
+        statusMessage = "Avatar saved locally.";
+      }
+
+      await loadMembers();
+      isUpdatingAvatar = false;
+      render();
+    }
+
     async function loadMembers() {
       if (!sb) return;
       try {
-        const { data } = await sb.from("profiles").select("id, username").limit(100);
-        membersList = Array.isArray(data) ? data : [];
+        const { data, error } = await sb.from("profiles").select("id, username, avatar_url").limit(100);
+        if (!error && Array.isArray(data)) {
+          membersList = data;
+          data.forEach((m) => {
+            if (m.id && m.avatar_url) avatarMap[m.id] = m.avatar_url;
+          });
+          saveAvatarCache();
+          return;
+        }
+        const fallback = await sb.from("profiles").select("id, username").limit(100);
+        membersList = Array.isArray(fallback.data) ? fallback.data : [];
       } catch (e) {}
     }
 
@@ -1163,18 +1343,22 @@
       }
       const { data } = await sb
         .from("profiles")
-        .select("id, username, ap")
+        .select("*")
         .eq("id", user.id)
         .maybeSingle();
 
       if (data) {
         currentProfile = data;
+        if (data.avatar_url) {
+          avatarMap[user.id] = data.avatar_url;
+          saveAvatarCache();
+        }
       } else {
         const fallbackUsername = user.email ? user.email.split("@")[0] : "Alpha Member";
         const { data: created } = await sb
           .from("profiles")
           .upsert({ id: user.id, username: fallbackUsername, ap: state.ap || 1250 }, { onConflict: "id" })
-          .select("id, username, ap")
+          .select("*")
           .maybeSingle();
         currentProfile = created || { id: user.id, username: fallbackUsername, ap: state.ap || 1250 };
       }
@@ -1407,8 +1591,22 @@
         } catch (e) {}
       }
 
-      post[field] = Number(post[field] || 0) + 1;
+      const nextVal = Number(post[field] || 0) + 1;
+      post[field] = nextVal;
       state.ap = Number(state.ap || 0) + 5;
+
+      if (sb && field === "fires") {
+        try {
+          const { error } = await sb
+            .from("posts")
+            .update({ fires: nextVal })
+            .eq("id", id);
+          if (error) {
+            statusMessage = "Fire sync error: " + error.message;
+          }
+        } catch (e) {}
+      }
+
       if (post.author_id && currentUser && post.author_id !== currentUser.id) {
         await pushNotification(post.author_id, "reaction", "Post Reaction", `Reacted (${field}) on your proof.`, post.id);
       }
