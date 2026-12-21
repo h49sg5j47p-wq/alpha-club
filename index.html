@@ -18,6 +18,7 @@
       --text: #f3f4f6;
       --muted: #9ca3af;
       --border: rgba(255, 255, 255, 0.1);
+      --danger: #f87171;
     }
     * { box-sizing: border-box; }
     body {
@@ -143,12 +144,32 @@
       grid-template-columns: repeat(2, 1fr);
       gap: 10px;
     }
-    .media-grid .media-box {
-      margin: 0;
+    .profile-tile {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
-    .media-grid img,
-    .media-grid video {
-      height: 210px;
+    .profile-thumb {
+      cursor: pointer;
+      background: #07080a;
+      height: 190px;
+      overflow: hidden;
+    }
+    .profile-thumb img,
+    .profile-thumb video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .profile-tile-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .actions {
       display: flex;
@@ -168,6 +189,10 @@
       padding: 9px 13px;
       font-weight: 600;
     }
+    button.sm {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
     button.primary {
       background: var(--gold);
       color: #0b0b0e;
@@ -178,6 +203,11 @@
       color: var(--gold);
       border-color: rgba(212, 175, 55, 0.45);
       background: var(--gold-soft);
+    }
+    button.danger {
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.35);
+      background: rgba(248, 113, 113, 0.1);
     }
     .comments {
       margin-top: 8px;
@@ -228,6 +258,38 @@
       margin-top: 6px;
       word-break: break-word;
     }
+    .analytics-box {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      font-size: 13px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 640px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
     @media (max-width: 600px) {
       .auth-grid { grid-template-columns: 1fr; }
       .media-grid { grid-template-columns: 1fr; }
@@ -272,6 +334,7 @@
   </header>
 
   <main id="app"></main>
+  <div id="modalRoot"></div>
 
   <nav class="bottom-nav" id="nav">
     <button type="button" data-tab="achievements" class="active">Feed</button>
@@ -315,6 +378,8 @@
     let isPublishing = false;
     let profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
     let followingIds = new Set();
+    let openAnalyticsIds = new Set();
+    let activePostModalId = null;
 
     function getCleanRedirectUrl() {
       const origin = window.location.origin;
@@ -371,6 +436,19 @@
       return denom ? Math.round((totals.real / denom) * 100) : 98;
     }
 
+    function getPostMetrics(p) {
+      const views = Math.max(1, Number(p.views || 1));
+      const shares = Number(p.shares || 0);
+      const fires = Number(p.fires ?? p.fire_count ?? 0);
+      const real = Number(p.real ?? p.real_count ?? 0);
+      const fake = Number(p.fake ?? p.fake_count ?? 0);
+      const commentsCount = Array.isArray(p.comments) ? p.comments.length : 0;
+      const votesDenom = real + fake;
+      const realPct = votesDenom ? Math.round((real / votesDenom) * 100) : 0;
+      const engagementPct = Math.min(100, Math.round(((fires + real + fake + commentsCount + shares) / views) * 100));
+      return { views, shares, fires, real, fake, commentsCount, realPct, engagementPct };
+    }
+
     function renderHeader() {
       const apEl = document.getElementById("apBalance");
       const realEl = document.getElementById("realRate");
@@ -382,13 +460,94 @@
       });
     }
 
-    function renderMedia(p) {
+    function renderMedia(p, onClickAttr = "") {
       if (!p.media_url) return "";
       const safeUrl = esc(p.media_url);
+      const click = onClickAttr ? ` onclick="${onClickAttr}" style="cursor:pointer;"` : "";
       if (p.media_type === "video") {
-        return `<div class="media-box"><video src="${safeUrl}" controls playsinline preload="metadata"></video></div>`;
+        return `<div class="media-box"${click}><video src="${safeUrl}" controls playsinline preload="metadata"></video></div>`;
       }
-      return `<div class="media-box"><img src="${safeUrl}" alt="Proof media" loading="lazy" /></div>`;
+      return `<div class="media-box"${click}><img src="${safeUrl}" alt="Proof media" loading="lazy" /></div>`;
+    }
+
+    function renderAnalyticsBox(p) {
+      const m = getPostMetrics(p);
+      return `
+        <div class="analytics-box">
+          <div><strong>Views:</strong> ${m.views}</div>
+          <div><strong>Engagement:</strong> ${m.engagementPct}%</div>
+          <div><strong>🔥 Fires:</strong> ${m.fires}</div>
+          <div><strong>✓ Real Rate:</strong> ${m.realPct}% (${m.real}/${m.real + m.fake})</div>
+          <div><strong>💬 Comments:</strong> ${m.commentsCount}</div>
+          <div><strong>↗ Shares:</strong> ${m.shares}</div>
+        </div>
+      `;
+    }
+
+    function renderPostModal() {
+      const root = document.getElementById("modalRoot");
+      if (!root) return;
+      if (!activePostModalId) {
+        root.innerHTML = "";
+        return;
+      }
+      const p = state.posts.find((item) => String(item.id) === String(activePostModalId));
+      if (!p) {
+        root.innerHTML = "";
+        return;
+      }
+      const isOwner = Boolean(currentUser && p.author_id === currentUser.id);
+      const comments = Array.isArray(p.comments) ? p.comments : [];
+
+      root.innerHTML = `
+        <div class="modal-backdrop" onclick="if(event.target===this) closePostModal()">
+          <div class="modal-card stack">
+            <div class="row">
+              <div>
+                <strong>${esc(p.author)}</strong>
+                <span class="muted">• ${esc(p.when || "Just now")} • ${esc(p.category)}</span>
+              </div>
+              <button type="button" class="sm" onclick="closePostModal()">Close</button>
+            </div>
+            <p class="post-text">${esc(p.text)}</p>
+            ${renderMedia(p)}
+            ${renderAnalyticsBox(p)}
+            <div class="actions">
+              <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${Number(p.fires || 0)}</button>
+              <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${Number(p.real || 0)})</button>
+              <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${Number(p.fake || 0)})</button>
+              ${isOwner ? `<button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>` : ""}
+            </div>
+            <div class="comments">
+              ${comments.length
+                ? comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")
+                : `<div class="muted">No comments yet.</div>`
+              }
+            </div>
+            <form class="comment-form" onsubmit="addComment(event, '${esc(p.id)}')">
+              <input name="comment" placeholder="Write a comment (+10 AP)..." required />
+              <button type="submit">Send</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function openPostModal(id) {
+      activePostModalId = id;
+      renderPostModal();
+    }
+
+    function closePostModal() {
+      activePostModalId = null;
+      renderPostModal();
+    }
+
+    function toggleAnalytics(id) {
+      const key = String(id);
+      if (openAnalyticsIds.has(key)) openAnalyticsIds.delete(key);
+      else openAnalyticsIds.add(key);
+      render();
     }
 
     function renderAuthBar() {
@@ -455,6 +614,8 @@
             const comments = Array.isArray(p.comments) ? p.comments : [];
             const canFollow = Boolean(p.author_id && currentUser && p.author_id !== currentUser.id);
             const isFollowing = followingIds.has(p.author_id);
+            const isOwner = Boolean(currentUser && p.author_id === currentUser.id);
+            const showAnalytics = openAnalyticsIds.has(String(p.id));
 
             return `
               <article class="card">
@@ -462,21 +623,24 @@
                   <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when || "Just now")}</span></div>
                   <div class="actions" style="margin:0;">
                     ${canFollow
-                      ? `<button type="button" class="${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(p.author_id)}')">${isFollowing ? "Following ✓" : "+ Follow"}</button>`
+                      ? `<button type="button" class="sm ${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(p.author_id)}')">${isFollowing ? "Following ✓" : "+ Follow"}</button>`
                       : ""
                     }
                     <span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span>
                   </div>
                 </div>
-                <p class="post-text">${esc(p.text)}</p>
-                ${renderMedia(p)}
+                <p class="post-text" onclick="openPostModal('${esc(p.id)}')" style="cursor:pointer;">${esc(p.text)}</p>
+                ${renderMedia(p, `openPostModal('${esc(p.id)}')`)}
                 <div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${Number(p.shares || 0)} shares</div>
                 <div class="actions">
-                  <button type="button" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button>
-                  <button type="button" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button>
-                  <button type="button" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button>
-                  <button type="button" onclick="sharePost('${esc(p.id)}')">↗ Share</button>
+                  <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button>
+                  <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button>
+                  <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button>
+                  <button type="button" class="sm" onclick="sharePost('${esc(p.id)}')">↗ Share</button>
+                  <button type="button" class="sm" onclick="toggleAnalytics('${esc(p.id)}')">📊 Analytics</button>
+                  ${isOwner ? `<button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>` : ""}
                 </div>
+                ${showAnalytics ? renderAnalyticsBox(p) : ""}
                 <div class="comments">
                   ${comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}
                 </div>
@@ -552,6 +716,30 @@
           const myVideos = myPosts.filter((p) => p.media_url && p.media_type === "video");
           const apValue = Number(currentProfile?.ap ?? currentProfile?.ap_points ?? state.ap ?? 0);
 
+          const renderProfileTile = (p) => {
+            const m = getPostMetrics(p);
+            const showAnalytics = openAnalyticsIds.has(String(p.id));
+            const thumb = p.media_type === "video"
+              ? `<video src="${esc(p.media_url)}" muted playsinline preload="metadata"></video>`
+              : `<img src="${esc(p.media_url)}" alt="Post media" loading="lazy" />`;
+
+            return `
+              <div class="profile-tile">
+                <div class="profile-thumb" onclick="openPostModal('${esc(p.id)}')">${thumb}</div>
+                <div class="profile-tile-body">
+                  <div style="font-size:13px;font-weight:600;cursor:pointer;" onclick="openPostModal('${esc(p.id)}')">${esc(p.text || "Proof post")}</div>
+                  <div class="muted">🔥 ${m.fires} • ✓ ${m.real} • 👁 ${m.views}</div>
+                  <div class="actions" style="margin:0;">
+                    <button type="button" class="sm" onclick="openPostModal('${esc(p.id)}')">Open</button>
+                    <button type="button" class="sm" onclick="toggleAnalytics('${esc(p.id)}')">📊 Analytics</button>
+                    <button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>
+                  </div>
+                  ${showAnalytics ? renderAnalyticsBox(p) : ""}
+                </div>
+              </div>
+            `;
+          };
+
           content += `
             <div class="card stack">
               <div class="row">
@@ -570,9 +758,35 @@
             </div>
 
             <div class="card stack">
+              <h4 style="margin:0;">My Posts (${myPosts.length})</h4>
+              ${myPosts.length
+                ? myPosts.map((p) => {
+                    const m = getPostMetrics(p);
+                    const showAnalytics = openAnalyticsIds.has(String(p.id));
+                    return `
+                      <div class="card" style="margin:0;background:var(--panel-2);">
+                        <div class="row">
+                          <div><strong>${esc(p.category)}</strong> <span class="muted">• ${esc(p.when || "Today")}</span></div>
+                          <div class="actions" style="margin:0;">
+                            <button type="button" class="sm" onclick="openPostModal('${esc(p.id)}')">Open</button>
+                            <button type="button" class="sm" onclick="toggleAnalytics('${esc(p.id)}')">📊 Analytics</button>
+                            <button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>
+                          </div>
+                        </div>
+                        <p class="post-text" style="margin:8px 0;">${esc(p.text)}</p>
+                        <div class="muted">🔥 ${m.fires} • ✓ Real ${m.real} • ⚠ Fake ${m.fake} • 👁 ${m.views}</div>
+                        ${showAnalytics ? renderAnalyticsBox(p) : ""}
+                      </div>
+                    `;
+                  }).join("")
+                : `<div class="muted">No posts yet.</div>`
+              }
+            </div>
+
+            <div class="card stack">
               <h4 style="margin:0;">My Photos (${myPhotos.length})</h4>
               ${myPhotos.length
-                ? `<div class="media-grid">${myPhotos.map((p) => `<div class="media-box"><img src="${esc(p.media_url)}" alt="Photo" loading="lazy" /></div>`).join("")}</div>`
+                ? `<div class="media-grid">${myPhotos.map(renderProfileTile).join("")}</div>`
                 : `<div class="muted">No photos uploaded yet.</div>`
               }
             </div>
@@ -580,7 +794,7 @@
             <div class="card stack">
               <h4 style="margin:0;">My Videos (${myVideos.length})</h4>
               ${myVideos.length
-                ? `<div class="media-grid">${myVideos.map((p) => `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline preload="metadata"></video></div>`).join("")}</div>`
+                ? `<div class="media-grid">${myVideos.map(renderProfileTile).join("")}</div>`
                 : `<div class="muted">No videos uploaded yet.</div>`
               }
             </div>
@@ -589,6 +803,41 @@
       }
 
       app.innerHTML = content;
+      renderPostModal();
+    }
+
+    async function deletePost(postId) {
+      if (!sb || !currentUser) return;
+      const target = state.posts.find((p) => String(p.id) === String(postId));
+      if (!target || target.author_id !== currentUser.id) {
+        statusMessage = "You can only delete your own posts.";
+        render();
+        return;
+      }
+
+      const ok = confirm("Delete this post permanently?");
+      if (!ok) return;
+
+      const { error } = await sb
+        .from("posts")
+        .delete()
+        .eq("id", postId)
+        .eq("author_id", currentUser.id);
+
+      if (error) {
+        statusMessage = "Delete error: " + error.message;
+        alert("Delete failed: " + error.message);
+        render();
+        return;
+      }
+
+      if (String(activePostModalId) === String(postId)) activePostModalId = null;
+      openAnalyticsIds.delete(String(postId));
+      state.posts = state.posts.filter((p) => String(p.id) !== String(postId));
+      statusMessage = "Post deleted.";
+      await loadProfileStats();
+      saveState();
+      render();
     }
 
     function toggleAuth() {
@@ -716,6 +965,7 @@
       currentProfile = null;
       followingIds = new Set();
       profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
+      activePostModalId = null;
       statusMessage = "Signed out.";
       render();
     }
