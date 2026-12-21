@@ -138,6 +138,18 @@
       max-height: 440px;
       object-fit: cover;
     }
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .media-grid .media-box {
+      margin: 0;
+    }
+    .media-grid img,
+    .media-grid video {
+      height: 210px;
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -161,6 +173,11 @@
       color: #0b0b0e;
       border-color: var(--gold);
       font-weight: 800;
+    }
+    button.following {
+      color: var(--gold);
+      border-color: rgba(212, 175, 55, 0.45);
+      background: var(--gold-soft);
     }
     .comments {
       margin-top: 8px;
@@ -213,6 +230,7 @@
     }
     @media (max-width: 600px) {
       .auth-grid { grid-template-columns: 1fr; }
+      .media-grid { grid-template-columns: 1fr; }
     }
     nav.bottom-nav {
       position: fixed;
@@ -221,18 +239,19 @@
       bottom: 0;
       z-index: 30;
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       background: rgba(19, 21, 25, 0.96);
       backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
-      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+      padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
     }
     nav.bottom-nav button {
       background: transparent;
       border: none;
       color: var(--muted);
-      padding: 8px 4px;
-      font-size: 12px;
+      padding: 8px 2px;
+      font-size: 11px;
+      white-space: nowrap;
     }
     nav.bottom-nav button.active {
       color: var(--gold);
@@ -255,11 +274,12 @@
   <main id="app"></main>
 
   <nav class="bottom-nav" id="nav">
-    <button type="button" data-tab="achievements" class="active">Achievements</button>
+    <button type="button" data-tab="achievements" class="active">Feed</button>
     <button type="button" data-tab="post">Post</button>
     <button type="button" data-tab="live">Live</button>
     <button type="button" data-tab="chat">Chat</button>
-    <button type="button" data-tab="challenges">Challenges</button>
+    <button type="button" data-tab="challenges">Tasks</button>
+    <button type="button" data-tab="profile">Profile</button>
   </nav>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -293,6 +313,8 @@
     let statusMessage = "";
     let realtimeChannels = [];
     let isPublishing = false;
+    let profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
+    let followingIds = new Set();
 
     function getCleanRedirectUrl() {
       const origin = window.location.origin;
@@ -352,7 +374,7 @@
     function renderHeader() {
       const apEl = document.getElementById("apBalance");
       const realEl = document.getElementById("realRate");
-      const apValue = currentProfile?.ap_points ?? state.ap ?? 0;
+      const apValue = currentProfile?.ap ?? currentProfile?.ap_points ?? state.ap ?? 0;
       if (apEl) apEl.textContent = `${Number(apValue).toLocaleString()} AP`;
       if (realEl) realEl.textContent = `${computeRealRate()}% Real`;
       document.querySelectorAll("#nav button").forEach((btn) => {
@@ -431,11 +453,20 @@
             const fakeCount = Number(p.fake ?? p.fake_count ?? 0);
             const fireCount = Number(p.fires ?? p.fire_count ?? 0);
             const comments = Array.isArray(p.comments) ? p.comments : [];
+            const canFollow = Boolean(p.author_id && currentUser && p.author_id !== currentUser.id);
+            const isFollowing = followingIds.has(p.author_id);
+
             return `
               <article class="card">
                 <div class="row">
                   <div><strong>${esc(p.author)}</strong> <span class="muted">• ${esc(p.when || "Just now")}</span></div>
-                  <span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span>
+                  <div class="actions" style="margin:0;">
+                    ${canFollow
+                      ? `<button type="button" class="${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(p.author_id)}')">${isFollowing ? "Following ✓" : "+ Follow"}</button>`
+                      : ""
+                    }
+                    <span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span>
+                  </div>
                 </div>
                 <p class="post-text">${esc(p.text)}</p>
                 ${renderMedia(p)}
@@ -497,7 +528,7 @@
             </form>
           </div>
         `;
-      } else {
+      } else if (state.tab === "challenges") {
         content += `
           <div class="card stack">
             <h3 style="margin:0;">Active Challenges</h3>
@@ -506,6 +537,55 @@
             <div class="row"><span>Daily Reading & Notes</span><span class="pill gold">+150 AP</span></div>
           </div>
         `;
+      } else {
+        if (!currentUser) {
+          content += `
+            <div class="card stack">
+              <h3 style="margin:0;">Member Profile</h3>
+              <p class="muted">Sign in to view your photos, videos, followers, and likes.</p>
+              <button type="button" class="primary" onclick="authOpen = true; render();">Sign In / Join</button>
+            </div>
+          `;
+        } else {
+          const myPosts = state.posts.filter((p) => p.author_id === currentUser.id);
+          const myPhotos = myPosts.filter((p) => p.media_url && p.media_type !== "video");
+          const myVideos = myPosts.filter((p) => p.media_url && p.media_type === "video");
+          const apValue = Number(currentProfile?.ap ?? currentProfile?.ap_points ?? state.ap ?? 0);
+
+          content += `
+            <div class="card stack">
+              <div class="row">
+                <div>
+                  <h3 style="margin:0;">${esc(currentProfile?.username || currentUser.email)}</h3>
+                  <div class="muted">${myPosts.length} posts • ${myPhotos.length} photos • ${myVideos.length} videos</div>
+                </div>
+                <span class="pill gold">${apValue.toLocaleString()} AP</span>
+              </div>
+              <div class="actions">
+                <span class="pill">Followers: ${profileStats.followers}</span>
+                <span class="pill">Following: ${profileStats.following}</span>
+                <span class="pill">🔥 Likes: ${profileStats.totalFires}</span>
+                <span class="pill ok">✓ Real: ${profileStats.totalReal}</span>
+              </div>
+            </div>
+
+            <div class="card stack">
+              <h4 style="margin:0;">My Photos (${myPhotos.length})</h4>
+              ${myPhotos.length
+                ? `<div class="media-grid">${myPhotos.map((p) => `<div class="media-box"><img src="${esc(p.media_url)}" alt="Photo" loading="lazy" /></div>`).join("")}</div>`
+                : `<div class="muted">No photos uploaded yet.</div>`
+              }
+            </div>
+
+            <div class="card stack">
+              <h4 style="margin:0;">My Videos (${myVideos.length})</h4>
+              ${myVideos.length
+                ? `<div class="media-grid">${myVideos.map((p) => `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline preload="metadata"></video></div>`).join("")}</div>`
+                : `<div class="muted">No videos uploaded yet.</div>`
+              }
+            </div>
+          `;
+        }
       }
 
       app.innerHTML = content;
@@ -523,7 +603,7 @@
       }
       const { data } = await sb
         .from("profiles")
-        .select("id, username, ap_points")
+        .select("id, username, ap")
         .eq("id", user.id)
         .maybeSingle();
 
@@ -533,11 +613,60 @@
         const fallbackUsername = user.email ? user.email.split("@")[0] : "Alpha Member";
         const { data: created } = await sb
           .from("profiles")
-          .upsert({ id: user.id, username: fallbackUsername, ap_points: state.ap || 1250 }, { onConflict: "id" })
-          .select("id, username, ap_points")
+          .upsert({ id: user.id, username: fallbackUsername, ap: state.ap || 1250 }, { onConflict: "id" })
+          .select("id, username, ap")
           .maybeSingle();
-        currentProfile = created || { id: user.id, username: fallbackUsername, ap_points: state.ap || 1250 };
+        currentProfile = created || { id: user.id, username: fallbackUsername, ap: state.ap || 1250 };
       }
+    }
+
+    async function loadProfileStats() {
+      if (!sb || !currentUser) {
+        followingIds = new Set();
+        profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
+        return;
+      }
+      const uid = currentUser.id;
+      try {
+        const [
+          { count: followers },
+          { data: followingRows },
+          { data: myPosts }
+        ] = await Promise.all([
+          sb.from("follows").select("*", { count: "exact", head: true }).eq("following_id", uid),
+          sb.from("follows").select("following_id").eq("follower_id", uid),
+          sb.from("posts").select("fires, real_count").eq("author_id", uid)
+        ]);
+
+        followingIds = new Set((followingRows || []).map((r) => r.following_id));
+        profileStats = {
+          followers: followers || 0,
+          following: followingIds.size,
+          totalFires: (myPosts || []).reduce((s, p) => s + Number(p.fires || 0), 0),
+          totalReal: (myPosts || []).reduce((s, p) => s + Number(p.real_count || 0), 0)
+        };
+      } catch (e) {}
+    }
+
+    async function toggleFollow(targetUserId) {
+      if (!sb || !currentUser || !targetUserId || targetUserId === currentUser.id) return;
+
+      if (followingIds.has(targetUserId)) {
+        const { error } = await sb
+          .from("follows")
+          .delete()
+          .eq("follower_id", currentUser.id)
+          .eq("following_id", targetUserId);
+        if (!error) followingIds.delete(targetUserId);
+      } else {
+        const { error } = await sb
+          .from("follows")
+          .insert({ follower_id: currentUser.id, following_id: targetUserId });
+        if (!error) followingIds.add(targetUserId);
+      }
+
+      await loadProfileStats();
+      render();
     }
 
     async function handleAuthSubmit(e) {
@@ -562,7 +691,7 @@
             await sb.from("profiles").upsert({
               id: data.user.id,
               username: username || email.split("@")[0],
-              ap_points: 1250
+              ap: 1250
             }, { onConflict: "id" });
           }
           statusMessage = data.session
@@ -585,6 +714,8 @@
       await sb.auth.signOut();
       currentUser = null;
       currentProfile = null;
+      followingIds = new Set();
+      profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
       statusMessage = "Signed out.";
       render();
     }
@@ -630,6 +761,7 @@
 
           state.posts = posts.map((p) => ({
             id: p.id,
+            author_id: p.author_id || null,
             author: p.author_name || p.author || "Alpha Member",
             when: p.created_at ? new Date(p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today",
             status: p.status || "VERIFIED PROOF",
@@ -654,6 +786,7 @@
           }));
         }
 
+        if (currentUser) await loadProfileStats();
         saveState();
         render();
       } catch (e) {}
@@ -665,6 +798,7 @@
         .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, () => syncFromSupabase())
         .on("postgres_changes", { event: "*", schema: "public", table: "comments" }, () => syncFromSupabase())
         .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => syncFromSupabase())
+        .on("postgres_changes", { event: "*", schema: "public", table: "follows" }, () => loadProfileStats().then(render))
         .subscribe();
       realtimeChannels.push(ch);
     }
@@ -837,7 +971,10 @@
     if (sb) {
       sb.auth.getSession().then(async ({ data }) => {
         currentUser = data?.session?.user || null;
-        if (currentUser) await loadProfile(currentUser);
+        if (currentUser) {
+          await loadProfile(currentUser);
+          await loadProfileStats();
+        }
         await syncFromSupabase();
         setupRealtime();
         render();
@@ -845,8 +982,14 @@
 
       sb.auth.onAuthStateChange(async (_event, session) => {
         currentUser = session?.user || null;
-        if (currentUser) await loadProfile(currentUser);
-        else currentProfile = null;
+        if (currentUser) {
+          await loadProfile(currentUser);
+          await loadProfileStats();
+        } else {
+          currentProfile = null;
+          followingIds = new Set();
+          profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
+        }
         render();
       });
     }
