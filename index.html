@@ -263,9 +263,10 @@
       border-color: var(--gold);
       font-weight: 800;
     }
+    button.liked,
     button.following {
       color: var(--gold);
-      border-color: rgba(212, 175, 55, 0.45);
+      border-color: rgba(212, 175, 55, 0.55);
       background: var(--gold-soft);
     }
     button.danger {
@@ -455,6 +456,7 @@
     let currentProfile = null;
     let membersList = [];
     let avatarMap = loadAvatarCache();
+    let likedPostIds = new Set();
     let selectedDmUserId = "";
     let privateMessages = [];
     let notificationsList = [];
@@ -733,6 +735,7 @@
         return;
       }
       const isOwner = Boolean(currentUser && p.author_id === currentUser.id);
+      const isLiked = likedPostIds.has(String(p.id));
       const comments = Array.isArray(p.comments) ? p.comments : [];
       const authorAvatar = getAvatarUrl(p.author_id);
 
@@ -751,9 +754,9 @@
             </div>
             <p class="post-text">${esc(p.text)}</p>
             ${renderMedia(p)}
-            ${renderAnalyticsBox(p)}
+            ${isOwner ? renderAnalyticsBox(p) : ""}
             <div class="actions">
-              <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${Number(p.fires || 0)}</button>
+              <button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${Number(p.fires || 0)}</button>
               <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${Number(p.real || 0)})</button>
               <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${Number(p.fake || 0)})</button>
               <button type="button" class="sm" onclick="sharePost('${esc(p.id)}')">↗ Share (${Number(p.shares || 0)})</button>
@@ -787,6 +790,8 @@
     }
 
     function toggleAnalytics(id) {
+      const target = state.posts.find((p) => String(p.id) === String(id));
+      if (!target || !currentUser || target.author_id !== currentUser.id) return;
       const key = String(id);
       if (openAnalyticsIds.has(key)) openAnalyticsIds.delete(key);
       else openAnalyticsIds.add(key);
@@ -912,7 +917,8 @@
             const canFollow = Boolean(p.author_id && currentUser && p.author_id !== currentUser.id);
             const isFollowing = followingIds.has(p.author_id);
             const isOwner = Boolean(currentUser && p.author_id === currentUser.id);
-            const showAnalytics = openAnalyticsIds.has(String(p.id));
+            const isLiked = likedPostIds.has(String(p.id));
+            const showAnalytics = isOwner && openAnalyticsIds.has(String(p.id));
             const authorAvatar = getAvatarUrl(p.author_id);
 
             return `
@@ -937,11 +943,11 @@
                 ${renderMedia(p, `openPostModal('${esc(p.id)}')`)}
                 <div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${Number(p.shares || 0)} shares</div>
                 <div class="actions">
-                  <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button>
+                  <button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button>
                   <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button>
                   <button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button>
                   <button type="button" class="sm" onclick="sharePost('${esc(p.id)}')">↗ Share</button>
-                  <button type="button" class="sm" onclick="toggleAnalytics('${esc(p.id)}')">📊 Analytics</button>
+                  ${isOwner ? `<button type="button" class="sm" onclick="toggleAnalytics('${esc(p.id)}')">📊 Analytics</button>` : ""}
                   ${isOwner ? `<button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>` : ""}
                 </div>
                 ${showAnalytics ? renderAnalyticsBox(p) : ""}
@@ -1218,11 +1224,9 @@
         const { error } = await sb
           .from("profiles")
           .upsert({ id: currentUser.id, avatar_url: finalUrl }, { onConflict: "id" });
-        if (error) {
-          statusMessage = "Avatar saved locally (DB column avatar_url optional).";
-        } else {
-          statusMessage = "Profile photo updated.";
-        }
+        statusMessage = error
+          ? "Avatar saved locally (DB column avatar_url optional)."
+          : "Profile photo updated.";
       } catch (err) {
         statusMessage = "Avatar saved locally.";
       }
@@ -1246,6 +1250,20 @@
         }
         const fallback = await sb.from("profiles").select("id, username").limit(100);
         membersList = Array.isArray(fallback.data) ? fallback.data : [];
+      } catch (e) {}
+    }
+
+    async function loadMyLikes() {
+      if (!sb || !currentUser) {
+        likedPostIds = new Set();
+        return;
+      }
+      try {
+        const { data } = await sb
+          .from("post_likes")
+          .select("post_id")
+          .eq("user_id", currentUser.id);
+        likedPostIds = new Set((data || []).map((r) => String(r.post_id)));
       } catch (e) {}
     }
 
@@ -1461,6 +1479,7 @@
       await sb.auth.signOut();
       currentUser = null;
       currentProfile = null;
+      likedPostIds = new Set();
       privateMessages = [];
       notificationsList = [];
       followingIds = new Set();
@@ -1539,6 +1558,7 @@
         }
 
         if (currentUser) {
+          await loadMyLikes();
           await loadProfileStats();
           await loadNotifications();
           await loadPrivateMessages();
@@ -1554,6 +1574,7 @@
         .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, () => syncFromSupabase())
         .on("postgres_changes", { event: "*", schema: "public", table: "comments" }, () => syncFromSupabase())
         .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => syncFromSupabase())
+        .on("postgres_changes", { event: "*", schema: "public", table: "post_likes" }, () => loadMyLikes().then(syncFromSupabase))
         .on("postgres_changes", { event: "*", schema: "public", table: "follows" }, () => loadProfileStats().then(render))
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "private_messages" }, async (payload) => {
           const row = payload.new;
@@ -1593,35 +1614,54 @@
 
       if (field === "fires") {
         if (!sb || !currentUser) {
-          statusMessage = "Sign in to save 🔥 likes.";
+          statusMessage = "Sign in to like posts.";
           render();
           return;
         }
-        const nextFires = Number(post.fires || 0) + 1;
+        const key = String(id);
+        const alreadyLiked = likedPostIds.has(key);
+        const currentFires = Number(post.fires || 0);
+        const nextFires = alreadyLiked ? Math.max(0, currentFires - 1) : currentFires + 1;
+
+        if (alreadyLiked) {
+          const { error: delErr } = await sb
+            .from("post_likes")
+            .delete()
+            .eq("post_id", id)
+            .eq("user_id", currentUser.id);
+          if (delErr) {
+            statusMessage = "Like toggle error: " + delErr.message;
+            render();
+            return;
+          }
+          likedPostIds.delete(key);
+        } else {
+          const { error: insErr } = await sb
+            .from("post_likes")
+            .insert({ post_id: String(id), user_id: currentUser.id });
+          if (insErr) {
+            statusMessage = insErr.code === "23505" ? "Already liked this post." : ("Like error: " + insErr.message);
+            await loadMyLikes();
+            render();
+            return;
+          }
+          likedPostIds.add(key);
+          if (post.author_id && post.author_id !== currentUser.id) {
+            await pushNotification(post.author_id, "reaction", "Post Reaction", "Liked your proof.", post.id);
+          }
+        }
+
         post.fires = nextFires;
-        state.ap = Number(state.ap || 0) + 5;
         saveState();
         render();
 
-        const { data, error } = await sb
+        const { error: updErr } = await sb
           .from("posts")
           .update({ fires: nextFires })
-          .eq("id", id)
-          .select("fires")
-          .maybeSingle();
-
-        if (error) {
-          statusMessage = "Fire RLS/DB error: " + error.message;
-          await syncFromSupabase();
-          return;
-        }
-        if (data && typeof data.fires === "number") {
-          post.fires = data.fires;
-          saveState();
+          .eq("id", id);
+        if (updErr) {
+          statusMessage = "Fire count sync error: " + updErr.message;
           render();
-        }
-        if (post.author_id && post.author_id !== currentUser.id) {
-          await pushNotification(post.author_id, "reaction", "Post Reaction", "Reacted (fires) on your proof.", post.id);
         }
         return;
       }
@@ -1829,6 +1869,7 @@
         await loadMembers();
         if (currentUser) {
           await loadProfile(currentUser);
+          await loadMyLikes();
           await loadProfileStats();
           await loadNotifications();
           await loadPrivateMessages();
@@ -1847,11 +1888,13 @@
         await loadMembers();
         if (currentUser) {
           await loadProfile(currentUser);
+          await loadMyLikes();
           await loadProfileStats();
           await loadNotifications();
           await loadPrivateMessages();
         } else {
           currentProfile = null;
+          likedPostIds = new Set();
           privateMessages = [];
           notificationsList = [];
           followingIds = new Set();
