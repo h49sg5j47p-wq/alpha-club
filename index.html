@@ -292,21 +292,106 @@
       if (badgeEl) { badgeEl.textContent = unread > 99 ? "99+" : String(unread); badgeEl.style.display = unread > 0 ? "inline-flex" : "none"; }
       document.querySelectorAll("#nav button").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === state.tab));
     }
+    function renderMedia(p, onClickAttr = "") {
+      if (!p.media_url) return "";
+      const safeUrl = esc(p.media_url);
+      const click = onClickAttr ? ` onclick="${onClickAttr}" style="cursor:pointer;"` : "";
+      if (p.media_type === "video") return `<div class="media-box"${click}><video src="${safeUrl}" controls playsinline preload="none"></video></div>`;
+      return `<div class="media-box"${click}><img src="${safeUrl}" alt="Proof media" decoding="async" /></div>`;
+    }
+    function renderAnalyticsBox(p) {
+      const m = getPostMetrics(p);
+      return `<div class="analytics-box"><div><strong>Views:</strong> ${m.views}</div><div><strong>Engagement:</strong> ${m.engagementPct}%</div><div><strong>🔥 Fires:</strong> ${m.fires}</div><div><strong>✓ Real Rate:</strong> ${m.realPct}% (${m.real}/${m.real + m.fake})</div><div><strong>💬 Comments:</strong> ${m.commentsCount}</div><div><strong>↗ Shares:</strong> ${m.shares}</div></div>`;
+    }
 
-    async function loadLiveLikes() {
-      if (!sb || !currentUser) { likedLiveIds = new Set(); return; }
-      try { const { data } = await sb.from("live_likes").select("session_id").eq("user_id", currentUser.id); likedLiveIds = new Set((data || []).map((r) => String(r.session_id))); } catch (e) {}
+    async function loadNotifications() {
+      if (!sb || !currentUser) { notificationsList = []; renderHeader(); return; }
+      try { const { data } = await sb.from("notifications").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(40); notificationsList = Array.isArray(data) ? data : []; } catch (e) {}
+      renderHeader();
     }
-    async function loadLiveChat(sessionId) {
-      if (!sb || !sessionId) { liveChatMessages = []; return; }
-      try {
-        const { data } = await sb.from("live_chat_messages").select("*").eq("session_id", sessionId).order("created_at", { ascending: true }).limit(40);
-        liveChatMessages = Array.isArray(data) ? data : [];
-      } catch (e) {}
+    async function markAllNotificationsRead() {
+      if (!sb || !currentUser) return;
+      try { await sb.from("notifications").update({ is_read: true }).eq("user_id", currentUser.id).eq("is_read", false); notificationsList = notificationsList.map((n) => ({ ...n, is_read: true })); renderHeader(); renderPostModal(); } catch (e) {}
     }
+    async function requestPhoneNotifications() {
+      if (!("Notification" in window)) { statusMessage = "Add to Home Screen for PWA alerts."; renderPreserveScroll(render); return; }
+      const perm = await Notification.requestPermission();
+      statusMessage = perm === "granted" ? "Phone alerts enabled." : "Permission not granted.";
+      renderPreserveScroll(render);
+    }
+
+    async function openUserProfileModal(userId, fallbackName = "Member") {
+      if (!userId) return;
+      if (currentUser && userId === currentUser.id) { closePostModal(); state.tab = "profile"; render(); window.scrollTo({ top: 0, behavior: "instant" }); return; }
+      const member = membersList.find((m) => m.id === userId) || {};
+      const posts = state.posts.filter((p) => p.author_id === userId);
+      let followersCount = 0, followingCount = 0, profileBio = member.bio || "", profileAp = member.ap || 0;
+      if (sb) {
+        try {
+          const [{ data: prof }, { count: fwers }, { count: fwing }] = await Promise.all([
+            sb.from("profiles").select("username, avatar_url, bio, ap").eq("id", userId).maybeSingle(),
+            sb.from("follows").select("*", { count: "exact", head: true }).eq("following_id", userId),
+            sb.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", userId)
+          ]);
+          followersCount = fwers || 0; followingCount = fwing || 0;
+          if (prof) { profileBio = prof.bio || profileBio; profileAp = prof.ap ?? profileAp; }
+        } catch (e) {}
+      }
+      activePostModalId = null; notifModalOpen = false;
+      activeUserProfile = {
+        id: userId, username: member.username || posts[0]?.author || fallbackName, avatar_url: getAvatarUrl(userId, member.avatar_url || ""),
+        bio: profileBio, ap: profileAp, followers: followersCount, following: followingCount, postsCount: posts.length,
+        totalFires: posts.reduce((s, p) => s + Number(p.fires || 0), 0), totalReal: posts.reduce((s, p) => s + Number(p.real || 0), 0),
+        photos: posts.filter((p) => p.media_url && p.media_type !== "video"), videos: posts.filter((p) => p.media_url && p.media_type === "video"), posts
+      };
+      renderPostModal();
+    }
+
+    function renderPostModal() {
+      const root = document.getElementById("modalRoot");
+      if (!root) return;
+      if (activeUserProfile) {
+        const u = activeUserProfile, isFollowing = followingIds.has(u.id);
+        root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this) closePostModal()"><div class="modal-card stack"><div class="row"><div class="user-row">${renderAvatar(u.username, u.avatar_url, "lg")}<div><h3 style="margin:0;">${esc(u.username)}</h3><div class="muted">${u.postsCount} posts • ${u.followers} followers • ${u.following} following</div><span class="pill gold" style="margin-top:6px;">${Number(u.ap || 0).toLocaleString()} AP</span></div></div><button type="button" class="sm" onclick="closePostModal()">Close</button></div>${u.bio ? `<p class="post-text" style="margin:6px 0;">${esc(u.bio)}</p>` : ""}<div class="actions">${currentUser ? `<button type="button" class="sm ${isFollowing ? "following" : "primary"}" onclick="toggleFollow('${esc(u.id)}').then(() => openUserProfileModal('${esc(u.id)}', '${esc(u.username)}'))">${isFollowing ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="closePostModal(); openPrivateChatWith('${esc(u.id)}');">✉ DM</button>` : ""}<span class="pill">🔥 ${u.totalFires}</span><span class="pill ok">✓ ${u.totalReal}</span></div>${u.posts.map((p) => `<div class="card" style="margin:0;background:var(--panel-2);"><div class="row"><span class="muted">${esc(p.category)}</span><button type="button" class="sm" onclick="openPostModal('${esc(p.id)}')">View Post</button></div><p class="post-text" style="margin:6px 0;">${esc(p.text)}</p>${p.media_url ? renderMedia(p, `openPostModal('${esc(p.id)}')`) : ""}</div>`).join("")}</div></div>`;
+        return;
+      }
+      if (notifModalOpen) {
+        const permLabel = ("Notification" in window) ? Notification.permission : "PWA / in-app";
+        root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this) closePostModal()"><div class="modal-card stack"><div class="row"><h3 style="margin:0;">Notifications</h3><button type="button" class="sm" onclick="closePostModal()">Close</button></div><div class="actions" style="margin:0;"><button type="button" class="sm primary" onclick="requestPhoneNotifications()">Phone Alerts (${esc(permLabel)})</button>${currentUser ? `<button type="button" class="sm" onclick="markAllNotificationsRead()">Mark all read</button>` : ""}</div>${!currentUser ? `<div class="muted">Sign in for notifications.</div>` : notificationsList.length ? notificationsList.map((n) => `<div class="notif-item ${n.is_read ? "" : "unread"}"><strong>${esc(n.title)}</strong><div class="muted">${esc(n.actor_name)}: ${esc(n.body)}</div></div>`).join("") : `<div class="muted">No notifications yet.</div>`}</div></div>`;
+        return;
+      }
+      if (!activePostModalId) { root.innerHTML = ""; return; }
+      const p = state.posts.find((item) => String(item.id) === String(activePostModalId));
+      if (!p) { root.innerHTML = ""; return; }
+      const isOwner = Boolean(currentUser && p.author_id === currentUser.id), isLiked = likedPostIds.has(String(p.id)), myVote = voteMap.get(String(p.id)), isShared = sharedPostIds.has(String(p.id)), comments = Array.isArray(p.comments) ? p.comments : [];
+      root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this) closePostModal()"><div class="modal-card stack"><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when || "Just now")} • ${esc(p.category)}</div></div></div><button type="button" class="sm" onclick="closePostModal()">Close</button></div><p class="post-text">${esc(p.text)}</p>${renderMedia(p)}${isOwner ? renderAnalyticsBox(p) : ""}<div class="actions"><button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${Number(p.fires || 0)}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${Number(p.real || 0)})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${Number(p.fake || 0)})</button><button type="button" class="sm ${isShared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${Number(p.shares || 0)})</button>${isOwner ? `<button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>` : ""}</div><div class="comments">${comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}</div><form class="comment-form" onsubmit="addComment(event, '${esc(p.id)}')"><input name="comment" placeholder="Write a comment (+10 AP)..." required /><button type="submit">Send</button></form></div></div>`;
+    }
+
+    function openPostModal(id) { activeUserProfile = null; notifModalOpen = false; activePostModalId = id; renderPostModal(); }
+    function openNotificationsModal() { activeUserProfile = null; activePostModalId = null; notifModalOpen = true; renderPostModal(); }
+    function closePostModal() { activeUserProfile = null; notifModalOpen = false; activePostModalId = null; renderPostModal(); }
+    function toggleAnalytics(id) {
+      const target = state.posts.find((p) => String(p.id) === String(id));
+      if (!target || !currentUser || target.author_id !== currentUser.id) return;
+      const k = String(id); if (openAnalyticsIds.has(k)) openAnalyticsIds.delete(k); else openAnalyticsIds.add(k);
+      renderPreserveScroll(render);
+    }
+
+    function renderAuthBar() {
+      const label = currentUser ? `Signed in: <strong>${esc(currentProfile?.username || currentUser.email)}</strong>` : "Guest mode • Sign in for sync, votes, shares & live";
+      const panel = authOpen && !currentUser ? `<form class="card stack" onsubmit="handleAuthSubmit(event)"><div class="row"><h3 style="margin:0;">Member Auth</h3><button type="button" onclick="authOpen=false;renderPreserveScroll(render);">Close</button></div><div class="auth-grid"><input name="email" type="email" placeholder="Email" required /><input name="password" type="password" placeholder="Password (min 6 chars)" minlength="6" required /></div><input name="username" placeholder="Username (for new accounts)" /><div class="actions"><button class="primary" type="submit" name="mode" value="signin">Sign In</button><button type="submit" name="mode" value="signup">Create Account</button></div></form>` : "";
+      const notice = statusMessage ? `<div class="notice">${esc(statusMessage)}</div>` : "";
+      return `<div class="auth-bar"><div><div class="muted">${label}</div>${notice}</div><div class="actions" style="margin:0;">${currentUser ? `<button type="button" onclick="signOutAlpha()">Sign Out</button>` : `<button type="button" class="primary" onclick="authOpen=!authOpen;renderPreserveScroll(render);">${authOpen ? "Hide Auth" : "Sign In / Join"}</button>`}</div></div>${panel}`;
+    }
+
+    function renderSearchBar() {
+      return `<div class="search-bar"><input id="alphaSearchInput" type="search" value="${esc(searchQuery)}" placeholder="Search posts, members, categories..." oninput="searchQuery=this.value;clearTimeout(searchDebounceTimer);searchDebounceTimer=setTimeout(()=>renderPreserveScroll(render),160);" />${searchQuery ? `<button type="button" class="sm" onclick="searchQuery='';renderPreserveScroll(render);">Clear</button>` : ""}</div>`;
+    }
+
+    async function loadLiveLikes() { if (!sb || !currentUser) { likedLiveIds = new Set(); return; } try { const { data } = await sb.from("live_likes").select("session_id").eq("user_id", currentUser.id); likedLiveIds = new Set((data || []).map((r) => String(r.session_id))); } catch (e) {} }
+    async function loadLiveChat(sessionId) { if (!sb || !sessionId) { liveChatMessages = []; return; } try { const { data } = await sb.from("live_chat_messages").select("*").eq("session_id", sessionId).order("created_at", { ascending: true }).limit(40); liveChatMessages = Array.isArray(data) ? data : []; } catch (e) {} }
     async function sendLiveChat(e, sessionId) {
-      e.preventDefault();
-      if (!sb || !currentUser || !sessionId) { statusMessage = "Sign in to chat in Live."; renderPreserveScroll(render); return; }
+      e.preventDefault(); if (!sb || !currentUser || !sessionId) { statusMessage = "Sign in to chat in Live."; renderPreserveScroll(render); return; }
       const body = e.target.elements.msg.value.trim(); if (!body) return;
       const senderName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
       const { error } = await sb.from("live_chat_messages").insert({ session_id: sessionId, sender_id: currentUser.id, sender_name: senderName, body });
@@ -319,8 +404,7 @@
       const { error } = await sb.from("live_gifts").insert({ session_id: sessionId, sender_id: currentUser.id, sender_name: senderName, gift_label: giftLabel, ap_cost: apCost });
       if (error) return;
       const nextGifts = Number(s.gifts_count || 0) + 1;
-      s.gifts_count = nextGifts;
-      if (watchingLiveSession && String(watchingLiveSession.id) === String(sessionId)) watchingLiveSession.gifts_count = nextGifts;
+      s.gifts_count = nextGifts; if (watchingLiveSession && String(watchingLiveSession.id) === String(sessionId)) watchingLiveSession.gifts_count = nextGifts;
       await sb.from("live_sessions").update({ gifts_count: nextGifts }).eq("id", sessionId);
       liveGiftAlert = `${senderName} sent ${giftLabel} (+${apCost} AP)`;
       setTimeout(() => { liveGiftAlert = ""; renderPreserveScroll(render); }, 3200);
@@ -358,11 +442,9 @@
       cameraStatusNote = "Camera permission blocked or busy"; return false;
     }
     async function startLiveSession(e) {
-      e.preventDefault();
-      if (!sb || !currentUser) { statusMessage = "Sign in to go live."; authOpen = true; render(); return; }
+      e.preventDefault(); if (!sb || !currentUser) { statusMessage = "Sign in to go live."; authOpen = true; render(); return; }
       const title = e.target.elements.title.value.trim(), category = e.target.elements.category.value; if (!title) return;
-      liveFullscreen = true;
-      const camOk = await attachCameraStream(liveFacingMode);
+      liveFullscreen = true; const camOk = await attachCameraStream(liveFacingMode);
       statusMessage = camOk ? "Live camera active (Fullscreen)." : "Live started in Studio Audio mode.";
       const hostName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
       const { data, error } = await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1, likes_count: 0, gifts_count: 0 }).select("*").single();
@@ -401,22 +483,40 @@
       s.likes_count = nextLikes; if (watchingLiveSession && String(watchingLiveSession.id) === key) watchingLiveSession.likes_count = nextLikes;
       await sb.from("live_sessions").update({ likes_count: nextLikes }).eq("id", sessionId); renderPreserveScroll(render);
     }
-    async function loadLiveSessions() {
-      if (!sb) return;
-      try { const { data } = await sb.from("live_sessions").select("*").eq("is_live", true).order("created_at", { ascending: false }).limit(30); liveSessions = Array.isArray(data) ? data : []; } catch (e) {}
+    async function loadLiveSessions() { if (!sb) return; try { const { data } = await sb.from("live_sessions").select("*").eq("is_live", true).order("created_at", { ascending: false }).limit(30); liveSessions = Array.isArray(data) ? data : []; } catch (e) {} }
+
+    function toggleTask(taskId, apReward) {
+      if (doneTasks.has(taskId)) { doneTasks.delete(taskId); state.ap = Math.max(0, Number(state.ap || 0) - apReward); }
+      else { doneTasks.add(taskId); state.ap = Number(state.ap || 0) + apReward; }
+      saveDoneTasks(); saveState();
+      if (sb && currentUser) {
+        const nextAp = Number(state.ap || 0); currentProfile = { ...(currentProfile || {}), ap: nextAp };
+        sb.from("profiles").upsert({ id: currentUser.id, username: currentProfile.username || currentUser.email.split("@")[0], ap: nextAp }, { onConflict: "id" }).then(() => {});
+      }
+      renderPreserveScroll(render);
     }
 
     function render() {
       renderHeader();
       const app = document.getElementById("app");
       if (!app) return;
-      let content = `<div class="auth-bar"><div><div class="muted">${currentUser ? `Signed in: <strong>${esc(currentProfile?.username || currentUser.email)}</strong>` : "Guest mode"}</div>${statusMessage ? `<div class="notice">${esc(statusMessage)}</div>` : ""}</div><div class="actions" style="margin:0;">${currentUser ? `<button type="button" onclick="signOutAlpha()">Sign Out</button>` : `<button type="button" class="primary" onclick="authOpen=!authOpen;renderPreserveScroll(render);">Sign In / Join</button>`}</div></div>`;
+      let content = renderAuthBar();
 
-      if (authOpen && !currentUser) {
-        content += `<form class="card stack" onsubmit="handleAuthSubmit(event)"><div class="auth-grid"><input name="email" type="email" placeholder="Email" required /><input name="password" type="password" placeholder="Password" minlength="6" required /></div><input name="username" placeholder="Username" /><div class="actions"><button class="primary" type="submit" name="mode" value="signin">Sign In</button><button type="submit" name="mode" value="signup">Create Account</button></div></form>`;
-      }
-
-      if (state.tab === "live") {
+      if (state.tab === "achievements") {
+        content += renderSearchBar();
+        const q = searchQuery.trim().toLowerCase();
+        const filteredPosts = q ? state.posts.filter((p) => String(p.author || "").toLowerCase().includes(q) || String(p.text || "").toLowerCase().includes(q) || String(p.category || "").toLowerCase().includes(q)) : state.posts;
+        content += filteredPosts.length ? filteredPosts.map((p) => {
+          const realCount = Number(p.real ?? p.real_count ?? 0), fakeCount = Number(p.fake ?? p.fake_count ?? 0), fireCount = Number(p.fires ?? p.fire_count ?? 0), shareCount = Number(p.shares || 0);
+          const comments = Array.isArray(p.comments) ? p.comments : [], canFollow = Boolean(p.author_id && currentUser && p.author_id !== currentUser.id);
+          const isFollowing = followingIds.has(p.author_id), isOwner = Boolean(currentUser && p.author_id === currentUser.id);
+          const isLiked = likedPostIds.has(String(p.id)), myVote = voteMap.get(String(p.id)), isShared = sharedPostIds.has(String(p.id)), showAnalytics = isOwner && openAnalyticsIds.has(String(p.id));
+          return `<article class="card"><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong> <div class="muted">${esc(p.when || "Just now")}</div></div></div><div class="actions" style="margin:0;">${canFollow ? `<button type="button" class="sm ${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(p.author_id)}')">${isFollowing ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="openPrivateChatWith('${esc(p.author_id)}')">✉ DM</button>` : ""}<span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span></div></div><p class="post-text" onclick="openPostModal('${esc(p.id)}')" style="cursor:pointer;">${esc(p.text)}</p>${renderMedia(p, `openPostModal('${esc(p.id)}')`)}<div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${shareCount} shares</div><div class="actions"><button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button><button type="button" class="sm ${isShared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${shareCount})</button>${isOwner ? `<button type="button" class="sm" onclick="toggleAnalytics('${esc(p.id)}')">📊 Analytics</button>` : ""}${isOwner ? `<button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>` : ""}</div>${showAnalytics ? renderAnalyticsBox(p) : ""}<div class="comments">${comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}</div><form class="comment-form" onsubmit="addComment(event, '${esc(p.id)}')"><input name="comment" placeholder="Write a comment (+10 AP)..." required /><button type="submit">Send</button></form></article>`;
+        }).join("") : `<div class="card"><div class="muted">No posts yet.</div></div>`;
+      } else if (state.tab === "post") {
+        const defaultAuthor = currentProfile?.username || "Klevis Drakonel";
+        content += `<form class="card stack" onsubmit="createPost(event)"><h3 style="margin:0;">New Proof Post</h3><input name="author" value="${esc(defaultAuthor)}" required /><select name="category"><option value="Motivation">Motivation</option><option value="Discipline">Discipline</option><option value="Economy">Economy</option><option value="Philosophy">Philosophy</option><option value="Health">Health</option><option value="Gym">Gym</option><option value="Finance">Finance</option><option value="Mindset">Mindset</option></select><textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea><input name="media" type="file" accept="image/*,video/*" /><button class="primary" type="submit" ${isPublishing ? "disabled" : ""}>${isPublishing ? "Publishing..." : "Publish (+50 AP)"}</button></form>`;
+      } else if (state.tab === "live") {
         const myLive = liveSessions.find((s) => currentUser && s.host_id === currentUser.id);
         const stageSession = watchingLiveSession || myLive || null;
         const stageViewers = stageSession ? (livePresenceCounts[String(stageSession.id)] ?? Number(stageSession.viewers_count || 1)) : 0;
@@ -439,117 +539,190 @@
                 </div>
                 <button type="button" class="sm" onclick="toggleLiveFullscreen()">${liveFullscreen ? "⤡ Exit Full" : "⛶ Fullscreen"}</button>
               </div>
-
               <div class="live-host-strip">
                 <div class="user-row user-trigger" onclick="openUserProfileModal('${esc(stageSession.host_id)}', '${esc(stageSession.host_name)}')">
                   ${renderAvatar(stageSession.host_name, getAvatarUrl(stageSession.host_id))}
-                  <div>
-                    <strong>${esc(stageSession.host_name)}</strong>
-                    <div class="muted">${esc(stageSession.category)} • ${Number(hostMember.ap || 0).toLocaleString()} AP${hostMember.bio ? ` • ${esc(hostMember.bio)}` : ""}</div>
-                  </div>
+                  <div><strong>${esc(stageSession.host_name)}</strong><div class="muted">${esc(stageSession.category)} • ${Number(hostMember.ap || 0).toLocaleString()} AP${hostMember.bio ? ` • ${esc(hostMember.bio)}` : ""}</div></div>
                 </div>
-                <div class="actions" style="margin:0;">
-                  ${currentUser && stageSession.host_id !== currentUser.id ? `<button type="button" class="sm ${hostFollowing ? "following" : "primary"}" onclick="toggleFollow('${esc(stageSession.host_id)}')">${hostFollowing ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="openPrivateChatWith('${esc(stageSession.host_id)}')">✉ DM</button>` : ""}
-                </div>
+                <div class="actions" style="margin:0;">${currentUser && stageSession.host_id !== currentUser.id ? `<button type="button" class="sm ${hostFollowing ? "following" : "primary"}" onclick="toggleFollow('${esc(stageSession.host_id)}')">${hostFollowing ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="openPrivateChatWith('${esc(stageSession.host_id)}')">✉ DM</button>` : ""}</div>
               </div>
-
-              ${!hasLiveVideo ? `
-                <div class="live-fallback-stage">
-                  <div style="font-size:18px;font-weight:800;">${esc(stageSession.title)}</div>
-                  <span class="badge live">${esc(cameraStatusNote || (isMyStage ? "CAMERA OFF / AUDIO MODE" : "CONNECTED TO ROOM"))}</span>
-                  ${isMyStage ? `<button type="button" class="sm primary" onclick="retryLiveCamera()">Enable / Retry Camera</button>` : ""}
-                </div>
-              ` : ""}
-
+              ${!hasLiveVideo ? `<div class="live-fallback-stage"><div style="font-size:18px;font-weight:800;">${esc(stageSession.title)}</div><span class="badge live">${esc(cameraStatusNote || (isMyStage ? "CAMERA OFF / AUDIO MODE" : "CONNECTED TO ROOM"))}</span>${isMyStage ? `<button type="button" class="sm primary" onclick="retryLiveCamera()">Enable / Retry Camera</button>` : ""}</div>` : ""}
               ${liveGiftAlert ? `<div class="live-gift-banner">🎁 ${esc(liveGiftAlert)}</div>` : ""}
-
               <div class="live-chat-overlay">
-                <div class="live-gift-row">
-                  ${LIVE_GIFTS.map((g) => `<button type="button" class="sm" onclick="sendLiveGift('${esc(stageSession.id)}', '${esc(g.label)}', ${g.cost})">${esc(g.label)} (${g.cost} AP)</button>`).join("")}
-                </div>
-                <div class="live-chat-feed">
-                  ${liveChatMessages.length ? liveChatMessages.map((m) => `<div class="comment-item"><strong>${esc(m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("") : `<div class="muted">Say something in live chat...</div>`}
-                </div>
-                <form class="comment-form" style="margin-top:0;" onsubmit="sendLiveChat(event, '${esc(stageSession.id)}')">
-                  <input name="msg" placeholder="Live chat message..." required />
-                  <button type="submit" class="sm primary">Send</button>
-                </form>
+                <div class="live-gift-row">${LIVE_GIFTS.map((g) => `<button type="button" class="sm" onclick="sendLiveGift('${esc(stageSession.id)}', '${esc(g.label)}', ${g.cost})">${esc(g.label)} (${g.cost} AP)</button>`).join("")}</div>
+                <div class="live-chat-feed">${liveChatMessages.length ? liveChatMessages.map((m) => `<div class="comment-item"><strong>${esc(m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("") : `<div class="muted">Say something in live chat...</div>`}</div>
+                <form class="comment-form" style="margin-top:0;" onsubmit="sendLiveChat(event, '${esc(stageSession.id)}')"><input name="msg" placeholder="Live chat message..." required /><button type="submit" class="sm primary">Send</button></form>
               </div>
-
               <div class="live-hud-bottom">
                 <div class="actions" style="margin:0;">
                   <button type="button" class="sm ${stageLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(stageSession.id)}')">🔥 Like (${Number(stageSession.likes_count || 0)})</button>
                   ${isMyStage ? `<button type="button" class="sm" onclick="toggleLiveTrack('cam')">${liveCamEnabled && activeLiveStream ? "Cam On" : "Cam Off"}</button><button type="button" class="sm" onclick="toggleLiveTrack('mic')">${liveMicEnabled && activeLiveStream ? "Mic On" : "Mic Off"}</button><button type="button" class="sm" onclick="flipLiveCamera()">Flip</button>` : ""}
                 </div>
-                <div class="actions" style="margin:0;">
-                  ${isMyStage ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(stageSession.id)}')">End Live</button>` : `<button type="button" class="sm" onclick="leaveWatchedLiveRoom()">Leave</button>`}
-                </div>
+                <div class="actions" style="margin:0;">${isMyStage ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(stageSession.id)}')">End Live</button>` : `<button type="button" class="sm" onclick="leaveWatchedLiveRoom()">Leave</button>`}</div>
               </div>
             </div>
           ` : ""}
-
-          <form class="card stack" onsubmit="startLiveSession(event)">
-            <div class="row"><h3 style="margin:0;">ALPHA Live Studio</h3><span class="badge live">${liveSessions.length} ACTIVE</span></div>
-            <input name="title" placeholder="Live topic (e.g. Late night discipline check-in)" required />
-            <select name="category"><option value="Discipline">Discipline</option><option value="Motivation">Motivation</option><option value="Economy">Economy</option><option value="Philosophy">Philosophy</option><option value="Health">Health</option></select>
-            <button type="submit" class="primary">Go Live (Fullscreen)</button>
-          </form>
-
-          <div class="card stack">
-            <h4 style="margin:0;">Active Live Rooms</h4>
-            ${liveSessions.length ? liveSessions.map((s) => {
-              const vCount = livePresenceCounts[String(s.id)] ?? Number(s.viewers_count || 1);
-              const isLiked = likedLiveIds.has(String(s.id));
-              return `
-                <div class="live-room-card">
-                  <div class="row">
-                    <div class="user-row user-trigger" onclick="openUserProfileModal('${esc(s.host_id)}', '${esc(s.host_name)}')">
-                      ${renderAvatar(s.host_name, getAvatarUrl(s.host_id))}
-                      <div><strong>${esc(s.host_name)}</strong><div class="muted">${esc(s.category)} • 👁 ${vCount} live • 🎁 ${Number(s.gifts_count || 0)}</div></div>
-                    </div>
-                    <span class="badge live">LIVE</span>
-                  </div>
-                  <div style="font-size:15px;font-weight:600;">${esc(s.title)}</div>
-                  <div class="actions" style="margin:0;">
-                    <button type="button" class="sm primary" onclick="watchLiveRoom('${esc(s.id)}')">Watch Fullscreen</button>
-                    <button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(s.id)}')">🔥 ${Number(s.likes_count || 0)}</button>
-                    <button type="button" class="sm" onclick="openPrivateChatWith('${esc(s.host_id)}')">✉ DM Host</button>
-                  </div>
-                </div>
-              `;
-            }).join("") : `<div class="muted">No active live rooms right now.</div>`}
-          </div>
+          <form class="card stack" onsubmit="startLiveSession(event)"><div class="row"><h3 style="margin:0;">ALPHA Live Studio</h3><span class="badge live">${liveSessions.length} ACTIVE</span></div><input name="title" placeholder="Live topic (e.g. Late night discipline check-in)" required /><select name="category"><option value="Discipline">Discipline</option><option value="Motivation">Motivation</option><option value="Economy">Economy</option><option value="Philosophy">Philosophy</option><option value="Health">Health</option></select><button type="submit" class="primary">Go Live (Fullscreen)</button></form>
+          <div class="card stack"><h4 style="margin:0;">Active Live Rooms</h4>${liveSessions.length ? liveSessions.map((s) => {
+            const vCount = livePresenceCounts[String(s.id)] ?? Number(s.viewers_count || 1), isLiked = likedLiveIds.has(String(s.id));
+            return `<div class="live-room-card"><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(s.host_id)}', '${esc(s.host_name)}')">${renderAvatar(s.host_name, getAvatarUrl(s.host_id))}<div><strong>${esc(s.host_name)}</strong><div class="muted">${esc(s.category)} • 👁 ${vCount} live • 🎁 ${Number(s.gifts_count || 0)}</div></div></div><span class="badge live">LIVE</span></div><div style="font-size:15px;font-weight:600;">${esc(s.title)}</div><div class="actions" style="margin:0;"><button type="button" class="sm primary" onclick="watchLiveRoom('${esc(s.id)}')">Watch Fullscreen</button><button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(s.id)}')">🔥 ${Number(s.likes_count || 0)}</button><button type="button" class="sm" onclick="openPrivateChatWith('${esc(s.host_id)}')">✉ DM Host</button></div></div>`;
+          }).join("") : `<div class="muted">No active live rooms right now.</div>`}</div>
         `;
+      } else if (state.tab === "chat") {
+        const others = membersList.filter((m) => !currentUser || m.id !== currentUser.id);
+        if (!selectedDmUserId && others.length) selectedDmUserId = others[0].id;
+        const dmThread = privateMessages.filter((m) => currentUser && ((m.sender_id === currentUser.id && m.recipient_id === selectedDmUserId) || (m.sender_id === selectedDmUserId && m.recipient_id === currentUser.id)));
+        const selectedMember = others.find((m) => m.id === selectedDmUserId);
+        content += `<div class="card stack"><div class="row"><h3 style="margin:0;">Chat</h3><div class="actions" style="margin:0;"><button type="button" class="sm ${chatMode === "group" ? "primary" : ""}" onclick="chatMode='group';renderPreserveScroll(render);">Members</button><button type="button" class="sm ${chatMode === "private" ? "primary" : ""}" onclick="chatMode='private';loadPrivateMessages().then(()=>renderPreserveScroll(render));">Private DM</button></div></div>${chatMode === "group" ? `${state.chat.map((m) => `<div class="comment-item"><strong>${esc(m.author)}:</strong> ${esc(m.text)}</div>`).join("")}<form class="comment-form" onsubmit="sendChat(event)"><input name="msg" placeholder="Type a message..." required /><button type="submit">Send</button></form>` : !currentUser ? `<div class="muted">Sign in to use DMs.</div>` : `<div class="user-row user-trigger" onclick="openUserProfileModal('${esc(selectedDmUserId)}', '${esc(selectedMember?.username || "Member")}')">${renderAvatar(selectedMember?.username || "Member", getAvatarUrl(selectedDmUserId))}<select onclick="event.stopPropagation()" onchange="selectedDmUserId=this.value;loadPrivateMessages().then(()=>renderPreserveScroll(render));">${others.map((m) => `<option value="${esc(m.id)}" ${m.id === selectedDmUserId ? "selected" : ""}>${esc(m.username || m.id)}</option>`).join("")}</select></div>${dmThread.map((m) => `<div class="comment-item"><strong>${esc(m.sender_id === currentUser.id ? "You" : m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("")}<form class="comment-form" onsubmit="sendPrivateMessage(event)"><input name="msg" placeholder="Write a private message..." required /><button type="submit">Send</button></form>`}</div>`;
+      } else if (state.tab === "challenges") {
+        content += `<div class="card stack"><h3 style="margin:0;">Tasks & Pillars</h3>${ALPHA_TASKS.map((t) => { const done = doneTasks.has(t.id); return `<div class="row" style="padding:10px;border-radius:10px;background:var(--panel-2);border:1px solid var(--border);"><div><strong>${esc(t.pillar)}</strong><div class="muted">${esc(t.title)}</div></div><div class="actions" style="margin:0;"><span class="pill gold">+${t.ap} AP</span><button type="button" class="sm ${done ? "liked" : "primary"}" onclick="toggleTask('${esc(t.id)}', ${t.ap})">${done ? "Done ✓" : "Complete"}</button></div></div>`; }).join("")}</div>`;
       } else {
-        content += `<div class="card"><div class="muted">Switch to <strong>Live</strong> tab for Fullscreen Studio, Live Chat & Gifts, or use your other tabs.</div></div>`;
+        if (!currentUser) content += `<div class="card stack"><h3 style="margin:0;">Member Profile</h3><button type="button" class="primary" onclick="authOpen=true;render();">Sign In / Join</button></div>`;
+        else {
+          const myPosts = state.posts.filter((p) => p.author_id === currentUser.id), apValue = Number(currentProfile?.ap ?? state.ap ?? 0), myAvatar = getAvatarUrl(currentUser.id, currentProfile?.avatar_url || "");
+          content += `<div class="card stack"><div class="row"><div class="user-row">${renderAvatar(currentProfile?.username || currentUser.email, myAvatar, "lg")}<div><h3 style="margin:0;">${esc(currentProfile?.username || currentUser.email)}</h3><div class="muted">${myPosts.length} posts</div></div></div><span class="pill gold">${apValue.toLocaleString()} AP</span></div><form class="stack" onsubmit="updateAvatar(event)"><input name="bio" value="${esc(currentProfile?.bio || "")}" placeholder="Bio..." /><input name="avatarFile" type="file" accept="image/*" /><div class="comment-form" style="margin-top:0;"><input name="avatarUrl" type="url" value="${esc(myAvatar)}" placeholder="https://..." /><button type="submit" class="primary" ${isUpdatingAvatar ? "disabled" : ""}>${isUpdatingAvatar ? "Saving..." : "Save Profile"}</button></div></form><div class="actions"><span class="pill">Followers: ${profileStats.followers}</span><span class="pill">Following: ${profileStats.following}</span><span class="pill">🔥 ${profileStats.totalFires}</span><span class="pill ok">✓ ${profileStats.totalReal}</span></div></div>`;
+        }
       }
       app.innerHTML = content;
       bindLiveVideoStream();
+      renderPostModal();
     }
 
+    async function updateAvatar(e) {
+      e.preventDefault(); if (!sb || !currentUser || isUpdatingAvatar) return; isUpdatingAvatar = true; renderPreserveScroll(render);
+      const file = e.target.elements.avatarFile?.files?.[0] || null, typedUrl = (e.target.elements.avatarUrl?.value || "").trim(), bio = (e.target.elements.bio?.value || "").trim();
+      let finalUrl = typedUrl || getAvatarUrl(currentUser.id, currentProfile?.avatar_url || "");
+      if (file) { const up = await uploadMediaAlpha(file); finalUrl = up.url; }
+      if (finalUrl) { avatarMap[currentUser.id] = finalUrl; saveAvatarCache(); }
+      const username = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member", ap = Number(currentProfile?.ap ?? state.ap ?? 1250);
+      currentProfile = { ...(currentProfile || {}), id: currentUser.id, username, ap, bio, avatar_url: finalUrl };
+      try { await sb.from("profiles").upsert({ id: currentUser.id, username, ap, bio, avatar_url: finalUrl || null }, { onConflict: "id" }); statusMessage = "Profile saved."; } catch (err) {}
+      await loadMembers(); isUpdatingAvatar = false; renderPreserveScroll(render);
+    }
     async function loadMembers() { if (!sb) return; try { const { data } = await sb.from("profiles").select("id, username, avatar_url, bio, ap").limit(100); if (Array.isArray(data)) { membersList = data; data.forEach((m) => { if (m.id && m.avatar_url) avatarMap[m.id] = m.avatar_url; }); saveAvatarCache(); } } catch (e) {} }
-    async function loadProfile(user) { if (!sb || !user) { currentProfile = null; return; } const { data } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle(); currentProfile = data || { id: user.id, username: user.email?.split("@")[0] || "Alpha Member", ap: state.ap || 1250 }; }
-    async function loadProfileStats() { if (!sb || !currentUser) return; const [{ data: fRows }] = await Promise.all([sb.from("follows").select("following_id").eq("follower_id", currentUser.id)]); followingIds = new Set((fRows || []).map((r) => r.following_id)); }
-    async function toggleFollow(targetUserId) { if (!sb || !currentUser || targetUserId === currentUser.id) return; if (followingIds.has(targetUserId)) { await sb.from("follows").delete().eq("follower_id", currentUser.id).eq("following_id", targetUserId); followingIds.delete(targetUserId); } else { await sb.from("follows").insert({ follower_id: currentUser.id, following_id: targetUserId }); followingIds.add(targetUserId); } renderPreserveScroll(render); }
-    async function openPrivateChatWith(userId) { selectedDmUserId = userId; state.tab = "chat"; statusMessage = "Opened DM with host."; render(); }
-    async function openUserProfileModal(userId, name) { statusMessage = `Host: ${name}`; renderPreserveScroll(render); }
-    async function handleAuthSubmit(e) { e.preventDefault(); if (!sb) return; const mode = e.submitter?.value || "signin", email = e.target.elements.email.value.trim(), password = e.target.elements.password.value; if (mode === "signup") await sb.auth.signUp({ email, password }); else { await sb.auth.signInWithPassword({ email, password }); authOpen = false; } renderPreserveScroll(render); }
-    async function signOutAlpha() { leaveLivePresence(); stopCameraStream(); liveFullscreen = false; watchingLiveSession = null; if (sb) await sb.auth.signOut(); currentUser = null; currentProfile = null; render(); }
-    async function refreshAlphaAll(manual = false) { if (isManualRefreshing) return; isManualRefreshing = true; const btn = document.getElementById("refreshBtn"); if (btn) { btn.classList.add("spinning"); btn.disabled = true; } try { if (sb) { const { data } = await sb.auth.getSession(); currentUser = data?.session?.user || null; if (currentUser) { await Promise.all([loadMembers(), loadProfile(currentUser), loadLiveLikes(), loadProfileStats(), loadLiveSessions()]); if (watchingLiveSession) await loadLiveChat(watchingLiveSession.id); } else await loadLiveSessions(); } if (manual) statusMessage = "Alpha refreshed."; renderPreserveScroll(render); } finally { isManualRefreshing = false; const nb = document.getElementById("refreshBtn"); if (nb) { nb.classList.remove("spinning"); nb.disabled = false; } } }
+    async function loadInteractions() {
+      if (!sb || !currentUser) { likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); likedLiveIds = new Set(); return; }
+      try {
+        const [{ data: likes }, { data: votes }, { data: shares }, { data: lLikes }] = await Promise.all([
+          sb.from("post_likes").select("post_id").eq("user_id", currentUser.id),
+          sb.from("post_votes").select("post_id, vote_type").eq("user_id", currentUser.id),
+          sb.from("post_shares").select("post_id").eq("user_id", currentUser.id),
+          sb.from("live_likes").select("session_id").eq("user_id", currentUser.id)
+        ]);
+        likedPostIds = new Set((likes || []).map((r) => String(r.post_id)));
+        voteMap = new Map((votes || []).map((r) => [String(r.post_id), r.vote_type]));
+        sharedPostIds = new Set((shares || []).map((r) => String(r.post_id)));
+        likedLiveIds = new Set((lLikes || []).map((r) => String(r.session_id)));
+      } catch (e) {}
+    }
+    async function syncPostVoteTotals(postId) {
+      if (!sb) return;
+      const [{ count: realCount }, { count: fakeCount }] = await Promise.all([
+        sb.from("post_votes").select("*", { count: "exact", head: true }).eq("post_id", String(postId)).eq("vote_type", "real"),
+        sb.from("post_votes").select("*", { count: "exact", head: true }).eq("post_id", String(postId)).eq("vote_type", "fake")
+      ]);
+      const r = realCount || 0, f = fakeCount || 0, p = state.posts.find((x) => String(x.id) === String(postId));
+      if (p) { p.real = r; p.fake = f; }
+      await sb.from("posts").update({ real_count: r, fake_count: f }).eq("id", postId);
+    }
+    async function reactPost(id, field) {
+      const post = state.posts.find((p) => String(p.id) === String(id)); if (!post || !sb || !currentUser) return;
+      const key = String(id);
+      if (field === "fires") {
+        const already = likedPostIds.has(key), nextFires = already ? Math.max(0, Number(post.fires || 0) - 1) : Number(post.fires || 0) + 1;
+        const { error } = already ? await sb.from("post_likes").delete().eq("post_id", id).eq("user_id", currentUser.id) : await sb.from("post_likes").insert({ post_id: key, user_id: currentUser.id });
+        if (error) return;
+        if (already) likedPostIds.delete(key); else likedPostIds.add(key);
+        post.fires = nextFires; await sb.from("posts").update({ fires: nextFires }).eq("id", id); saveState(); renderPreserveScroll(render); return;
+      }
+      const currentVote = voteMap.get(key);
+      const { error } = currentVote === field ? await sb.from("post_votes").delete().eq("post_id", id).eq("user_id", currentUser.id) : await sb.from("post_votes").upsert({ post_id: key, user_id: currentUser.id, vote_type: field }, { onConflict: "post_id,user_id" });
+      if (error) return;
+      if (currentVote === field) voteMap.delete(key); else voteMap.set(key, field);
+      await syncPostVoteTotals(id); saveState(); renderPreserveScroll(render);
+    }
+    async function sharePost(id) {
+      const post = state.posts.find((p) => String(p.id) === String(id)); if (!post) return;
+      const shareUrl = `${window.location.origin}${window.location.pathname}?post=${encodeURIComponent(id)}`;
+      if (navigator.share) { try { await navigator.share({ title: "Alpha Proof", text: post.text, url: shareUrl }); } catch (e) {} }
+      else if (navigator.clipboard?.writeText) { try { await navigator.clipboard.writeText(shareUrl); } catch (e) {} }
+      const key = String(id); if (!sb || !currentUser) { statusMessage = "Link copied."; renderPreserveScroll(render); return; }
+      if (!sharedPostIds.has(key)) {
+        const { error } = await sb.from("post_shares").insert({ post_id: key, user_id: currentUser.id });
+        if (!error) { sharedPostIds.add(key); const nextShares = Number(post.shares || 0) + 1; post.shares = nextShares; await sb.from("posts").update({ shares: nextShares }).eq("id", id); statusMessage = "Shared (+1)."; }
+      } else statusMessage = "Already counted your share.";
+      saveState(); renderPreserveScroll(render);
+    }
+    async function openPrivateChatWith(userId) { selectedDmUserId = userId; chatMode = "private"; state.tab = "chat"; await loadPrivateMessages(); render(); window.scrollTo({ top: 0, behavior: "instant" }); }
+    async function loadPrivateMessages() { if (!sb || !currentUser) { privateMessages = []; return; } const { data } = await sb.from("private_messages").select("*").or(`sender_id.eq.${currentUser.id},recipient_id.eq.${currentUser.id}`).order("created_at", { ascending: true }).limit(200); privateMessages = Array.isArray(data) ? data : []; }
+    async function sendPrivateMessage(e) { e.preventDefault(); if (!sb || !currentUser || !selectedDmUserId) return; const val = e.target.elements.msg.value.trim(); if (!val) return; const senderName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member"; const { error } = await sb.from("private_messages").insert({ sender_id: currentUser.id, recipient_id: selectedDmUserId, sender_name: senderName, body: val }); if (!error) { e.target.reset(); await loadPrivateMessages(); renderPreserveScroll(render); } }
+    async function deletePost(postId) { if (!sb || !currentUser || !confirm("Delete this post permanently?")) return; const { error } = await sb.from("posts").delete().eq("id", postId).eq("author_id", currentUser.id); if (!error) { state.posts = state.posts.filter((p) => String(p.id) !== String(postId)); saveState(); renderPreserveScroll(render); } }
+    async function loadProfile(user) { if (!sb || !user) { currentProfile = null; return; } const { data } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle(); currentProfile = data || { id: user.id, username: user.email?.split("@")[0] || "Alpha Member", ap: state.ap || 1250, avatar_url: avatarMap[user.id] || "" }; if (currentProfile.avatar_url) { avatarMap[user.id] = currentProfile.avatar_url; saveAvatarCache(); } }
+    async function loadProfileStats() { if (!sb || !currentUser) { followingIds = new Set(); profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 }; return; } const uid = currentUser.id; const [{ count: followers }, { data: followingRows }, { data: myPosts }] = await Promise.all([sb.from("follows").select("*", { count: "exact", head: true }).eq("following_id", uid), sb.from("follows").select("following_id").eq("follower_id", uid), sb.from("posts").select("fires, real_count").eq("author_id", uid)]); followingIds = new Set((followingRows || []).map((r) => r.following_id)); profileStats = { followers: followers || 0, following: followingIds.size, totalFires: (myPosts || []).reduce((s, p) => s + Number(p.fires || 0), 0), totalReal: (myPosts || []).reduce((s, p) => s + Number(p.real_count || 0), 0) }; }
+    async function toggleFollow(targetUserId) { if (!sb || !currentUser || !targetUserId || targetUserId === currentUser.id) return; if (followingIds.has(targetUserId)) { await sb.from("follows").delete().eq("follower_id", currentUser.id).eq("following_id", targetUserId); followingIds.delete(targetUserId); } else { await sb.from("follows").insert({ follower_id: currentUser.id, following_id: targetUserId }); followingIds.add(targetUserId); } await loadProfileStats(); renderPreserveScroll(render); }
+    async function handleAuthSubmit(e) { e.preventDefault(); if (!sb) return; const mode = e.submitter?.value || "signin", email = e.target.elements.email.value.trim(), password = e.target.elements.password.value, username = e.target.elements.username.value.trim(); try { if (mode === "signup") { const { data, error } = await sb.auth.signUp({ email, password }); if (error) throw error; if (data.user && data.session) await sb.from("profiles").upsert({ id: data.user.id, username: username || email.split("@")[0], ap: 1250 }, { onConflict: "id" }); statusMessage = "Account created."; } else { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; statusMessage = "Signed in."; authOpen = false; } } catch (err) { statusMessage = err.message || "Auth error."; } renderPreserveScroll(render); }
+    async function signOutAlpha() { leaveLivePresence(); stopCameraStream(); liveFullscreen = false; watchingLiveSession = null; if (sb) await sb.auth.signOut(); await hydrateUserSession(null); statusMessage = "Signed out."; render(); }
+    async function uploadMediaAlpha(file) { const ext = (file.name.split(".").pop() || "bin").toLowerCase(), path = `${currentUser.id}/${Date.now()}.${ext}`; const { error } = await sb.storage.from("alpha-media").upload(path, file, { cacheControl: "3600", upsert: false }); if (error) throw error; const { data } = sb.storage.from("alpha-media").getPublicUrl(path); return { url: data.publicUrl, type: file.type.startsWith("video/") ? "video" : "image" }; }
+    function scheduleSync(delay = 600) { clearTimeout(syncDebounceTimer); syncDebounceTimer = setTimeout(() => syncFromSupabase(), delay); }
+    async function syncFromSupabase() {
+      if (!sb || isSyncing) return; isSyncing = true;
+      try {
+        const [{ data: posts }, { data: comments }, { data: chat }] = await Promise.all([
+          sb.from("posts").select("*").order("created_at", { ascending: false }).limit(50),
+          sb.from("comments").select("*").order("created_at", { ascending: true }).limit(300),
+          sb.from("chat_messages").select("*").order("created_at", { ascending: true }).limit(100)
+        ]);
+        if (Array.isArray(posts)) {
+          const commentMap = {};
+          (comments || []).forEach((c) => { commentMap[c.post_id] = commentMap[c.post_id] || []; const who = c.author_name || c.author; commentMap[c.post_id].push(who ? `${who}: ${c.body}` : c.body); });
+          state.posts = posts.map((p) => ({ id: p.id, author_id: p.author_id || null, author: p.author_name || p.author || "Alpha Member", when: p.created_at ? new Date(p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today", status: p.status || "VERIFIED PROOF", badgeClass: p.badge_class || "verified", text: p.body || p.text || "", category: p.category || "Mindset", media_url: p.media_url || "", media_type: p.media_type || "", views: p.views ?? 1, shares: p.shares ?? 0, fires: p.fires ?? p.fire_count ?? 0, real: p.real_count ?? 0, fake: p.fake_count ?? 0, comments: commentMap[p.id] || [] }));
+        }
+        if (Array.isArray(chat) && chat.length) state.chat = chat.map((m) => ({ author: m.author_name || m.author || "Alpha Member", text: m.body || m.text || "" }));
+        await loadLiveSessions(); saveState(); renderPreserveScroll(render);
+      } catch (e) {} finally { isSyncing = false; }
+    }
+    async function refreshAlphaAll(manual = false) {
+      if (isManualRefreshing) return; isManualRefreshing = true; const btn = document.getElementById("refreshBtn"); if (btn) { btn.classList.add("spinning"); btn.disabled = true; }
+      try {
+        if (sb) { const { data } = await sb.auth.getSession(); const sessionUser = data?.session?.user || null; if ((sessionUser?.id || null) !== (currentUser?.id || null) || !currentProfile) await hydrateUserSession(sessionUser); else await Promise.all([loadMembers(), loadProfile(currentUser), loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages(), loadLiveSessions()]); }
+        await syncFromSupabase(); if (manual) { statusMessage = "Alpha refreshed."; renderPreserveScroll(render); }
+      } finally { isManualRefreshing = false; const nb = document.getElementById("refreshBtn"); if (nb) { nb.classList.remove("spinning"); nb.disabled = false; } }
+    }
     function setupRealtime() {
       if (!sb || realtimeChannels.length) return;
-      const ch = sb.channel("alpha-live-studio-rt")
+      const ch = sb.channel("alpha-live-sync")
+        .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, () => scheduleSync(700))
+        .on("postgres_changes", { event: "*", schema: "public", table: "comments" }, () => scheduleSync(700))
+        .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () => scheduleSync(700))
+        .on("postgres_changes", { event: "*", schema: "public", table: "post_likes" }, () => loadInteractions().then(() => renderPreserveScroll(render)))
+        .on("postgres_changes", { event: "*", schema: "public", table: "post_votes" }, () => loadInteractions().then(() => scheduleSync(400)))
+        .on("postgres_changes", { event: "*", schema: "public", table: "post_shares" }, () => loadInteractions().then(() => scheduleSync(400)))
         .on("postgres_changes", { event: "*", schema: "public", table: "live_sessions" }, () => loadLiveSessions().then(() => renderPreserveScroll(render)))
-        .on("postgres_changes", { event: "*", schema: "public", table: "live_likes" }, () => loadLiveLikes().then(() => loadLiveSessions().then(() => renderPreserveScroll(render))))
+        .on("postgres_changes", { event: "*", schema: "public", table: "live_likes" }, () => loadInteractions().then(() => loadLiveSessions().then(() => renderPreserveScroll(render))))
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_chat_messages" }, (p) => { if (watchingLiveSession && String(p.new?.session_id) === String(watchingLiveSession.id)) loadLiveChat(watchingLiveSession.id).then(() => renderPreserveScroll(render)); })
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_gifts" }, (p) => { if (watchingLiveSession && String(p.new?.session_id) === String(watchingLiveSession.id)) { liveGiftAlert = `${p.new.sender_name} sent ${p.new.gift_label}`; renderPreserveScroll(render); } })
         .subscribe();
       realtimeChannels.push(ch);
     }
+    async function addComment(e, id) { e.preventDefault(); if (!sb || !currentUser) return; const val = e.target.elements.comment.value.trim(); if (!val) return; const authorName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member"; const { error } = await sb.from("comments").insert({ post_id: id, author_id: currentUser.id, user_id: currentUser.id, author: authorName, author_name: authorName, body: val }); if (!error) { e.target.reset(); await syncFromSupabase(); } }
+    async function createPost(e) { e.preventDefault(); if (!sb || !currentUser || isPublishing) return; isPublishing = true; render(); const f = e.target.elements, file = f.media?.files?.[0] || null; let media = { url: "", type: "" }; if (file) media = await uploadMediaAlpha(file); const { error } = await sb.from("posts").insert({ author_id: currentUser.id, author_name: f.author.value.trim() || currentProfile?.username || "Klevis Drakonel", category: f.category.value, body: f.text.value.trim(), media_url: media.url || null, media_type: media.type || null, badge_class: "verified", views: 1, shares: 0, fires: 0, real_count: 0, fake_count: 0 }); isPublishing = false; if (!error) { state.tab = "achievements"; await syncFromSupabase(); window.scrollTo({ top: 0, behavior: "instant" }); } }
+    async function sendChat(e) { e.preventDefault(); const val = e.target.elements.msg.value.trim(); if (!val || !sb || !currentUser) return; const { error } = await sb.from("chat_messages").insert({ user_id: currentUser.id, author_name: currentProfile?.username || "Klevis Drakonel", body: val }); if (!error) { e.target.reset(); await syncFromSupabase(); } }
+    async function hydrateUserSession(user) { currentUser = user || null; if (!currentUser) { currentProfile = null; likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); likedLiveIds = new Set(); privateMessages = []; notificationsList = []; followingIds = new Set(); profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 }; return; } await loadMembers(); await loadProfile(currentUser); await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages(), loadLiveSessions()]); }
     window.addEventListener("beforeunload", () => { leaveLivePresence(); stopCameraStream(); });
     document.querySelectorAll("#nav button").forEach((btn) => btn.addEventListener("click", () => { state.tab = btn.dataset.tab; saveState(); render(); window.scrollTo({ top: 0, behavior: "instant" }); }));
     render();
-    if (sb) { sb.auth.getSession().then(async ({ data }) => { currentUser = data?.session?.user || null; if (currentUser) { await Promise.all([loadMembers(), loadProfile(currentUser), loadLiveLikes(), loadProfileStats(), loadLiveSessions()]); } else { await loadLiveSessions(); } setupRealtime(); renderPreserveScroll(render); }); }
+    if (sb) {
+      sb.auth.getSession().then(async ({ data }) => { await hydrateUserSession(data?.session?.user || null); await syncFromSupabase(); setupRealtime(); renderPreserveScroll(render); });
+      sb.auth.onAuthStateChange(async (event, session) => {
+        if (event === "TOKEN_REFRESHED" && !session) return;
+        if (event === "SIGNED_OUT") { await hydrateUserSession(null); render(); return; }
+        if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED" || event === "INITIAL_SESSION") {
+          const nextUser = session?.user || null; const sameUser = currentUser?.id && nextUser?.id && currentUser.id === nextUser.id;
+          currentUser = nextUser; if (nextUser && !sameUser) { await hydrateUserSession(nextUser); await syncFromSupabase(); }
+          renderPreserveScroll(render);
+        }
+      });
+    }
   </script>
 </body>
 </html>
