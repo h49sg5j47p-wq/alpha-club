@@ -328,7 +328,7 @@
     let livePresenceCounts = {}, likedLiveIds = new Set(), liveChatMessages = [], liveGiftAlert = "";
     let liveFacingMode = "user", liveCamEnabled = true, liveMicEnabled = true, liveFullscreen = true, cameraStatusNote = "";
     let doneTasks = loadDoneTasks(), selectedDmUserId = "", privateMessages = [], notificationsList = [];
-    let chatMode = "group", searchQuery = "", searchDebounceTimer = null, syncDebounceTimer = null, liveSyncTimer = null;
+    let chatMode = "group", searchQuery = "", syncDebounceTimer = null, liveSyncTimer = null;
     let isSyncing = false, isManualRefreshing = false, notifModalOpen = false, authOpen = false, statusMessage = "";
     let realtimeChannels = [], isPublishing = false, isUpdatingAvatar = false;
     let profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
@@ -365,9 +365,31 @@
       return { views, shares, fires, real, fake, commentsCount, realPct: votesDenom ? Math.round((real / votesDenom) * 100) : 0, engagementPct: Math.min(100, Math.round(((fires + real + fake + commentsCount + shares) / views) * 100)) };
     }
     function renderPreserveScroll(fn) {
+      const activeEl = document.activeElement;
+      const activeId = activeEl?.id || "";
+      const selStart = typeof activeEl?.selectionStart === "number" ? activeEl.selectionStart : null;
+      const selEnd = typeof activeEl?.selectionEnd === "number" ? activeEl.selectionEnd : null;
       const prevY = window.scrollY || window.pageYOffset || 0;
-      fn(); bindLiveVideoStream();
+      fn();
+      bindLiveVideoStream();
+      if (activeId) {
+        const nextEl = document.getElementById(activeId);
+        if (nextEl && typeof nextEl.focus === "function") {
+          nextEl.focus({ preventScroll: true });
+          if (selStart !== null && selEnd !== null && typeof nextEl.setSelectionRange === "function") {
+            try { nextEl.setSelectionRange(selStart, selEnd); } catch (e) {}
+          }
+        }
+      }
       requestAnimationFrame(() => { if (Math.abs((window.scrollY || 0) - prevY) > 2) window.scrollTo({ top: prevY, behavior: "instant" }); });
+    }
+    function filterAlphaFeed(val) {
+      searchQuery = String(val || "");
+      const q = searchQuery.trim().toLowerCase();
+      document.querySelectorAll("#app article.card[data-search]").forEach((card) => {
+        const hay = card.getAttribute("data-search") || "";
+        card.style.display = !q || hay.includes(q) ? "" : "none";
+      });
     }
     function scheduleLiveSync(delay = 2500) {
       clearTimeout(liveSyncTimer);
@@ -477,7 +499,7 @@
     }
 
     function renderSearchBar() {
-      return `<div class="search-bar"><input id="alphaSearchInput" type="search" value="${esc(searchQuery)}" placeholder="Search posts, members, categories..." oninput="searchQuery=this.value;clearTimeout(searchDebounceTimer);searchDebounceTimer=setTimeout(()=>renderPreserveScroll(render),160);" />${searchQuery ? `<button type="button" class="sm" onclick="searchQuery='';renderPreserveScroll(render);">Clear</button>` : ""}</div>`;
+      return `<div class="search-bar"><input id="alphaSearchInput" type="search" value="${esc(searchQuery)}" placeholder="Search posts, members, categories..." oninput="filterAlphaFeed(this.value)" />${searchQuery ? `<button type="button" class="sm" onclick="searchQuery='';filterAlphaFeed('');const el=document.getElementById('alphaSearchInput');if(el){el.value='';el.focus();}">Clear</button>` : ""}</div>`;
     }
 
     async function loadLiveLikes() { if (!sb || !currentUser) { likedLiveIds = new Set(); return; } try { const { data } = await sb.from("live_likes").select("session_id").eq("user_id", currentUser.id); likedLiveIds = new Set((data || []).map((r) => String(r.session_id))); } catch (e) {} }
@@ -629,13 +651,14 @@
       if (state.tab === "achievements") {
         content += renderSearchBar();
         const q = searchQuery.trim().toLowerCase();
-        const filteredPosts = q ? state.posts.filter((p) => String(p.author || "").toLowerCase().includes(q) || String(p.text || "").toLowerCase().includes(q) || String(p.category || "").toLowerCase().includes(q)) : state.posts;
-        content += filteredPosts.length ? filteredPosts.map((p) => {
+        content += state.posts.length ? state.posts.map((p) => {
+          const hay = `${p.author || ""} ${p.text || ""} ${p.category || ""}`.toLowerCase();
+          const hiddenStyle = q && !hay.includes(q) ? ` style="display:none;"` : "";
           const realCount = Number(p.real ?? p.real_count ?? 0), fakeCount = Number(p.fake ?? p.fake_count ?? 0), fireCount = Number(p.fires ?? p.fire_count ?? 0), shareCount = Number(p.shares || 0);
           const comments = Array.isArray(p.comments) ? p.comments : [], canFollow = Boolean(p.author_id && currentUser && p.author_id !== currentUser.id);
           const isFollowing = followingIds.has(p.author_id), isOwner = Boolean(currentUser && p.author_id === currentUser.id);
           const isLiked = likedPostIds.has(String(p.id)), myVote = voteMap.get(String(p.id)), isShared = sharedPostIds.has(String(p.id)), showAnalytics = isOwner && openAnalyticsIds.has(String(p.id));
-          return `<article class="card"><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong> <div class="muted">${esc(p.when || "Just now")}</div></div></div><div class="actions" style="margin:0;">${canFollow ? `<button type="button" class="sm ${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(p.author_id)}')">${isFollowing ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="openPrivateChatWith('${esc(p.author_id)}')">✉ DM</button>` : ""}<span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span></div></div><p class="post-text" onclick="openPostModal('${esc(p.id)}')" style="cursor:pointer;">${esc(p.text)}</p>${renderMedia(p, `openPostModal('${esc(p.id)}')`)}<div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${shareCount} shares</div><div class="actions"><button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button><button type="button" class="sm ${isShared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${shareCount})</button>${isOwner ? `<button type="button" class="sm" onclick="toggleAnalytics('${esc(p.id)}')">📊 Analytics</button>` : ""}${isOwner ? `<button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>` : ""}</div>${showAnalytics ? renderAnalyticsBox(p) : ""}<div class="comments">${comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}</div><form class="comment-form" onsubmit="addComment(event, '${esc(p.id)}')"><input name="comment" placeholder="Write a comment (+10 AP)..." required /><button type="submit">Send</button></form></article>`;
+          return `<article class="card" data-search="${esc(hay)}"${hiddenStyle}><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong> <div class="muted">${esc(p.when || "Just now")}</div></div></div><div class="actions" style="margin:0;">${canFollow ? `<button type="button" class="sm ${isFollowing ? "following" : ""}" onclick="toggleFollow('${esc(p.author_id)}')">${isFollowing ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="openPrivateChatWith('${esc(p.author_id)}')">✉ DM</button>` : ""}<span class="badge ${esc(p.badgeClass || "verified")}">${esc(p.status || "VERIFIED PROOF")}</span></div></div><p class="post-text" onclick="openPostModal('${esc(p.id)}')" style="cursor:pointer;">${esc(p.text)}</p>${renderMedia(p, `openPostModal('${esc(p.id)}')`)}<div class="muted">Category: ${esc(p.category)} • ${Number(p.views || 0)} views • ${shareCount} shares</div><div class="actions"><button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${fireCount}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${realCount})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${fakeCount})</button><button type="button" class="sm ${isShared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${shareCount})</button>${isOwner ? `<button type="button" class="sm" onclick="toggleAnalytics('${esc(p.id)}')">📊 Analytics</button>` : ""}${isOwner ? `<button type="button" class="sm danger" onclick="deletePost('${esc(p.id)}')">🗑 Delete</button>` : ""}</div>${showAnalytics ? renderAnalyticsBox(p) : ""}<div class="comments">${comments.map((c) => `<div class="comment-item">• ${esc(c)}</div>`).join("")}</div><form class="comment-form" onsubmit="addComment(event, '${esc(p.id)}')"><input name="comment" placeholder="Write a comment (+10 AP)..." required /><button type="submit">Send</button></form></article>`;
         }).join("") : `<div class="card"><div class="muted">No posts yet.</div></div>`;
       } else if (state.tab === "post") {
         const defaultAuthor = currentProfile?.username || "Klevis Drakonel";
