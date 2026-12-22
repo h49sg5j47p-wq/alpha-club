@@ -72,9 +72,9 @@
     .user-trigger { cursor: pointer; }
     .user-trigger:hover strong { color: var(--gold); text-decoration: underline; }
     .avatar { width: 42px; height: 42px; border-radius: 999px; object-fit: cover; border: 1px solid rgba(212, 175, 55, 0.45); background: var(--panel-2); flex-shrink: 0; }
-    .avatar.lg { width: 72px; height: 72px; }
+    .avatar.lg { width: 84px; height: 84px; }
     .avatar-fallback { display: inline-flex; align-items: center; justify-content: center; font-weight: 800; color: var(--gold); background: var(--gold-soft); font-size: 14px; }
-    .avatar-fallback.lg { font-size: 24px; }
+    .avatar-fallback.lg { font-size: 28px; }
     .muted { color: var(--muted); font-size: 13px; }
     .badge { padding: 6px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; border: 1px solid var(--border); background: var(--panel-2); }
     .badge.verified { color: var(--gold); border-color: rgba(212, 175, 55, 0.45); }
@@ -89,12 +89,12 @@
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
     button, input, select, textarea { font: inherit; color: var(--text); }
     button { cursor: pointer; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); padding: 9px 13px; font-weight: 600; touch-action: manipulation; }
-    button.sm { padding: 6px 10px; font-size: 12px; }
+    button.sm { padding: 7px 11px; font-size: 12px; }
     button.primary { background: var(--gold); color: #0b0b0e; border-color: var(--gold); font-weight: 800; }
     button.liked, button.following, button.voted-real, button.voted-fake, button.shared {
       color: var(--gold); border-color: rgba(212, 175, 55, 0.55); background: var(--gold-soft);
     }
-    button.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.1); }
+    button.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.14); }
     .comments { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
     .comment-item { font-size: 14px; color: var(--muted); }
     .notif-item { padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); }
@@ -111,29 +111,82 @@
     .modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.86); display: flex; align-items: center; justify-content: center; padding: 14px; }
     .modal-card { width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
 
+    /* Live Studio (Compact + True Full-Screen Overlay) */
     .live-studio {
-      position: relative; border-radius: 16px; overflow: hidden;
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
       border: 1px solid rgba(212, 175, 55, 0.35);
-      background: radial-gradient(circle at top, rgba(212, 175, 55, 0.16), #07080a 68%);
-      min-height: 290px; display: flex; flex-direction: column; justify-content: space-between;
+      background: radial-gradient(circle at top, rgba(212, 175, 55, 0.18), #07080a 70%);
+      min-height: 320px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
-    .live-studio video { width: 100%; height: 320px; object-fit: cover; display: block; background: #07080a; }
+    .live-studio.fullscreen {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      border-radius: 0;
+      border: none;
+      width: 100vw;
+      height: 100dvh;
+      min-height: 100dvh;
+      background: #050608;
+    }
+    .live-studio video {
+      width: 100%;
+      height: 340px;
+      object-fit: cover;
+      display: block;
+      background: #07080a;
+    }
+    .live-studio.fullscreen video {
+      width: 100%;
+      height: 100%;
+      max-height: 100dvh;
+      object-fit: cover;
+    }
     .live-fallback-stage {
-      height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 10px; padding: 20px; text-align: center;
+      height: 320px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 24px;
+      text-align: center;
+    }
+    .live-studio.fullscreen .live-fallback-stage {
+      height: 100%;
+      padding-bottom: calc(110px + env(safe-area-inset-bottom));
     }
     .live-hud-top, .live-hud-bottom {
-      position: absolute; left: 12px; right: 12px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 3;
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 5;
+      flex-wrap: wrap;
     }
-    .live-hud-top { top: 12px; pointer-events: none; }
-    .live-hud-bottom { bottom: 12px; flex-wrap: wrap; }
+    .live-hud-top { top: calc(12px + env(safe-area-inset-top)); }
+    .live-hud-bottom {
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      padding: 10px;
+      border-radius: 14px;
+      background: rgba(11, 11, 14, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
     .live-chip {
-      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
-      font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text);
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.16); color: var(--text);
     }
-    .live-chip.on { background: rgba(220, 38, 38, 0.92); border-color: rgba(254, 202, 202, 0.45); color: #fff; }
+    .live-chip.on { background: rgba(220, 38, 38, 0.94); border-color: rgba(254, 202, 202, 0.5); color: #fff; }
     .live-dot { width: 8px; height: 8px; border-radius: 999px; background: #fff; animation: live-pulse 1.2s ease-in-out infinite; }
     @keyframes live-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
     .live-room-card {
@@ -232,6 +285,8 @@
     let liveFacingMode = "user";
     let liveCamEnabled = true;
     let liveMicEnabled = true;
+    let liveFullscreen = true;
+    let cameraStatusNote = "";
     let doneTasks = loadDoneTasks();
     let selectedDmUserId = "";
     let privateMessages = [];
@@ -315,6 +370,7 @@
     function renderPreserveScroll(fn) {
       const prevY = window.scrollY || window.pageYOffset || 0;
       fn();
+      bindLiveVideoStream();
       requestAnimationFrame(() => {
         if (Math.abs((window.scrollY || 0) - prevY) > 2) window.scrollTo({ top: prevY, behavior: "instant" });
       });
@@ -597,15 +653,48 @@
       livePresenceChannel = ch;
     }
 
+    function stopCameraStream() {
+      if (activeLiveStream) {
+        activeLiveStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+        activeLiveStream = null;
+      }
+    }
+
+    function bindLiveVideoStream() {
+      const v = document.getElementById("myLiveVideo");
+      if (!v || !activeLiveStream) return;
+      if (v.srcObject !== activeLiveStream) v.srcObject = activeLiveStream;
+      v.muted = true;
+      v.playsInline = true;
+      v.play().catch(() => {});
+    }
+
     async function attachCameraStream(facing = "user") {
-      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => t.stop()); activeLiveStream = null; }
-      if (!navigator.mediaDevices?.getUserMedia) return false;
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: true });
-        activeLiveStream = stream; liveCamEnabled = true; liveMicEnabled = true;
-        setTimeout(() => { const v = document.getElementById("myLiveVideo"); if (v) v.srcObject = stream; }, 60);
-        return true;
-      } catch (err) { return false; }
+      stopCameraStream();
+      cameraStatusNote = "";
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraStatusNote = "Camera API not available (requires HTTPS)";
+        return false;
+      }
+      const attempts = [
+        { video: { facingMode: { ideal: facing } }, audio: true },
+        { video: true, audio: true },
+        { video: { facingMode: { ideal: facing } }, audio: false },
+        { video: true, audio: false }
+      ];
+      for (const constraints of attempts) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          activeLiveStream = stream;
+          liveCamEnabled = stream.getVideoTracks().length > 0;
+          liveMicEnabled = stream.getAudioTracks().length > 0;
+          cameraStatusNote = liveCamEnabled ? (liveMicEnabled ? "Camera + Mic Live" : "Camera Live (no mic)") : "Audio Only";
+          bindLiveVideoStream();
+          return true;
+        } catch (err) {}
+      }
+      cameraStatusNote = "Camera permission blocked or busy";
+      return false;
     }
 
     async function startLiveSession(e) {
@@ -614,13 +703,23 @@
       const title = e.target.elements.title.value.trim();
       const category = e.target.elements.category.value;
       if (!title) return;
+
+      liveFullscreen = true;
       const camOk = await attachCameraStream(liveFacingMode);
-      statusMessage = camOk ? "Live camera active." : "Live started in Studio Audio mode.";
+      statusMessage = camOk ? "Live camera active (Fullscreen)." : "Live started in Studio Audio mode.";
+
       const hostName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
       const { data, error } = await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1, likes_count: 0 }).select("*").single();
       await loadLiveSessions();
       if (!error && data) { watchingLiveSession = data; joinLivePresence(data.id); }
       render();
+      bindLiveVideoStream();
+    }
+
+    async function retryLiveCamera() {
+      const ok = await attachCameraStream(liveFacingMode);
+      statusMessage = ok ? "Camera reconnected." : cameraStatusNote;
+      renderPreserveScroll(render);
     }
 
     async function flipLiveCamera() {
@@ -631,14 +730,27 @@
 
     function toggleLiveTrack(kind) {
       if (!activeLiveStream) return;
-      if (kind === "cam") { liveCamEnabled = !liveCamEnabled; activeLiveStream.getVideoTracks().forEach((t) => { t.enabled = liveCamEnabled; }); }
-      else { liveMicEnabled = !liveMicEnabled; activeLiveStream.getAudioTracks().forEach((t) => { t.enabled = liveMicEnabled; }); }
+      if (kind === "cam") {
+        const vTracks = activeLiveStream.getVideoTracks();
+        if (!vTracks.length) { retryLiveCamera(); return; }
+        liveCamEnabled = !liveCamEnabled;
+        vTracks.forEach((t) => { t.enabled = liveCamEnabled; });
+      } else {
+        liveMicEnabled = !liveMicEnabled;
+        activeLiveStream.getAudioTracks().forEach((t) => { t.enabled = liveMicEnabled; });
+      }
+      renderPreserveScroll(render);
+    }
+
+    function toggleLiveFullscreen() {
+      liveFullscreen = !liveFullscreen;
       renderPreserveScroll(render);
     }
 
     async function stopLiveSession(sessionId) {
       leaveLivePresence();
-      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => t.stop()); activeLiveStream = null; }
+      stopCameraStream();
+      liveFullscreen = false;
       if (watchingLiveSession && String(watchingLiveSession.id) === String(sessionId)) watchingLiveSession = null;
       if (sb && sessionId) await sb.from("live_sessions").update({ is_live: false }).eq("id", sessionId).eq("host_id", currentUser.id);
       await loadLiveSessions();
@@ -649,13 +761,14 @@
       const target = liveSessions.find((s) => String(s.id) === String(sessionId));
       if (!target) return;
       watchingLiveSession = target;
+      liveFullscreen = true;
       joinLivePresence(target.id);
       render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
     function leaveWatchedLiveRoom() {
       leaveLivePresence();
+      liveFullscreen = false;
       watchingLiveSession = null;
       renderPreserveScroll(render);
     }
@@ -781,44 +894,47 @@
         const stageViewers = stageSession ? (livePresenceCounts[String(stageSession.id)] ?? Number(stageSession.viewers_count || 1)) : 0;
         const stageLiked = stageSession ? likedLiveIds.has(String(stageSession.id)) : false;
         const isMyStage = Boolean(stageSession && currentUser && stageSession.host_id === currentUser.id);
+        const hasLiveVideo = Boolean(isMyStage && activeLiveStream && activeLiveStream.getVideoTracks().length > 0 && liveCamEnabled);
 
         content += `
           ${stageSession ? `
-            <div class="card stack">
-              <div class="live-studio">
-                <div class="live-hud-top">
+            <div class="live-studio ${liveFullscreen ? "fullscreen" : ""}">
+              <div class="live-hud-top">
+                <div class="actions" style="margin:0;">
                   <span class="live-chip on"><span class="live-dot"></span> LIVE</span>
-                  <div class="actions" style="margin:0;">
-                    <span class="live-chip">👁 ${stageViewers} watching</span>
-                    <span class="live-chip">🔥 ${Number(stageSession.likes_count || 0)}</span>
-                  </div>
+                  <span class="live-chip">👁 ${stageViewers}</span>
+                  <span class="live-chip">🔥 ${Number(stageSession.likes_count || 0)}</span>
                 </div>
-                ${isMyStage && activeLiveStream
-                  ? `<video id="myLiveVideo" autoplay muted playsinline></video>`
-                  : `
-                    <div class="live-fallback-stage">
-                      ${renderAvatar(stageSession.host_name, getAvatarUrl(stageSession.host_id), "lg")}
-                      <div style="font-size:18px;font-weight:800;">${esc(stageSession.host_name)}</div>
-                      <div class="muted">${esc(stageSession.title)} • ${esc(stageSession.category)}</div>
-                      <span class="badge live">${isMyStage ? "STUDIO AUDIO MODE" : "CONNECTED TO ROOM"}</span>
-                    </div>
-                  `
-                }
-                <div class="live-hud-bottom">
-                  <div class="actions" style="margin:0;">
-                    <button type="button" class="sm ${stageLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(stageSession.id)}')">🔥 Like (${Number(stageSession.likes_count || 0)})</button>
-                    ${isMyStage && activeLiveStream ? `
-                      <button type="button" class="sm" onclick="toggleLiveTrack('cam')">${liveCamEnabled ? "Cam On" : "Cam Off"}</button>
-                      <button type="button" class="sm" onclick="toggleLiveTrack('mic')">${liveMicEnabled ? "Mic On" : "Mic Off"}</button>
-                      <button type="button" class="sm" onclick="flipLiveCamera()">Flip</button>
-                    ` : ""}
+                <button type="button" class="sm" onclick="toggleLiveFullscreen()">${liveFullscreen ? "⤡ Exit Full" : "⛶ Fullscreen"}</button>
+              </div>
+
+              ${hasLiveVideo
+                ? `<video id="myLiveVideo" autoplay muted playsinline></video>`
+                : `
+                  <div class="live-fallback-stage">
+                    ${renderAvatar(stageSession.host_name, getAvatarUrl(stageSession.host_id), "lg")}
+                    <div style="font-size:20px;font-weight:800;">${esc(stageSession.host_name)}</div>
+                    <div class="muted">${esc(stageSession.title)} • ${esc(stageSession.category)}</div>
+                    <span class="badge live">${esc(cameraStatusNote || (isMyStage ? "CAMERA OFF / AUDIO MODE" : "CONNECTED TO ROOM"))}</span>
+                    ${isMyStage ? `<button type="button" class="sm primary" onclick="retryLiveCamera()">Enable / Retry Camera</button>` : ""}
                   </div>
-                  <div class="actions" style="margin:0;">
-                    ${isMyStage
-                      ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(stageSession.id)}')">End Live</button>`
-                      : `<button type="button" class="sm" onclick="leaveWatchedLiveRoom()">Leave</button>`
-                    }
-                  </div>
+                `
+              }
+
+              <div class="live-hud-bottom">
+                <div class="actions" style="margin:0;">
+                  <button type="button" class="sm ${stageLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(stageSession.id)}')">🔥 Like (${Number(stageSession.likes_count || 0)})</button>
+                  ${isMyStage ? `
+                    <button type="button" class="sm" onclick="toggleLiveTrack('cam')">${liveCamEnabled && activeLiveStream ? "Cam On" : "Cam Off"}</button>
+                    <button type="button" class="sm" onclick="toggleLiveTrack('mic')">${liveMicEnabled && activeLiveStream ? "Mic On" : "Mic Off"}</button>
+                    <button type="button" class="sm" onclick="flipLiveCamera()">Flip</button>
+                  ` : ""}
+                </div>
+                <div class="actions" style="margin:0;">
+                  ${isMyStage
+                    ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(stageSession.id)}')">End Live</button>`
+                    : `<button type="button" class="sm" onclick="leaveWatchedLiveRoom()">Leave</button>`
+                  }
                 </div>
               </div>
             </div>
@@ -834,7 +950,7 @@
               <option value="Philosophy">Philosophy</option>
               <option value="Health">Health</option>
             </select>
-            <button type="submit" class="primary">Go Live</button>
+            <button type="submit" class="primary">Go Live (Fullscreen)</button>
           </form>
 
           <div class="card stack">
@@ -853,7 +969,7 @@
                   </div>
                   <div style="font-size:15px;font-weight:600;">${esc(s.title)}</div>
                   <div class="actions" style="margin:0;">
-                    <button type="button" class="sm primary" onclick="watchLiveRoom('${esc(s.id)}')">Watch Live</button>
+                    <button type="button" class="sm primary" onclick="watchLiveRoom('${esc(s.id)}')">Watch Fullscreen</button>
                     <button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(s.id)}')">🔥 ${Number(s.likes_count || 0)}</button>
                     <button type="button" class="sm" onclick="openPrivateChatWith('${esc(s.host_id)}')">✉ DM Host</button>
                   </div>
@@ -921,6 +1037,7 @@
         }
       }
       app.innerHTML = content;
+      bindLiveVideoStream();
       renderPostModal();
     }
 
@@ -1087,7 +1204,8 @@
     }
     async function signOutAlpha() {
       leaveLivePresence();
-      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => t.stop()); activeLiveStream = null; }
+      stopCameraStream();
+      liveFullscreen = false;
       watchingLiveSession = null;
       if (!sb) return;
       await sb.auth.signOut();
@@ -1185,7 +1303,7 @@
       await loadMembers(); await loadProfile(currentUser);
       await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages(), loadLiveSessions()]);
     }
-    window.addEventListener("beforeunload", leaveLivePresence);
+    window.addEventListener("beforeunload", () => { leaveLivePresence(); stopCameraStream(); });
     document.querySelectorAll("#nav button").forEach((btn) => btn.addEventListener("click", () => { state.tab = btn.dataset.tab; saveState(); render(); window.scrollTo({ top: 0, behavior: "instant" }); }));
     render();
     if (sb) {
