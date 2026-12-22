@@ -714,74 +714,6 @@
       }
     }
 
-    async function deleteAccountFromProfile() {
-      if (!sb || !currentUser) return;
-      const rawTyped = prompt('Type "DELETE" to permanently delete your profile and posts:');
-      if (rawTyped === null) {
-        statusMessage = "Account deletion cancelled.";
-        render();
-        return;
-      }
-      const typed = rawTyped.trim().toUpperCase();
-      if (typed !== "DELETE") {
-        statusMessage = 'Type DELETE to confirm.';
-        render();
-        return;
-      }
-
-      try {
-        const uid = currentUser.id;
-        const { data: sessionData } = await sb.auth.getSession();
-        const token = sessionData?.session?.access_token;
-
-        if (token) {
-          const fnRes = await fetch(`${SUPABASE_URL}/functions/v1/delete-account`, {
-            method: "POST",
-            headers: {
-              "Authorization": `Bearer ${token}`,
-              "apikey": SUPABASE_ANON_KEY,
-              "Content-Type": "application/json"
-            }
-          });
-          if (fnRes.ok) {
-            localStorage.removeItem(STORAGE_KEY);
-            delete profilesCache[uid];
-            delete avatarMap[uid];
-            saveProfilesCache();
-            saveAvatarCache();
-            await sb.auth.signOut();
-            statusMessage = "Account deleted permanently.";
-            render();
-            return;
-          }
-          const fnText = await fnRes.text().catch(() => "");
-          console.warn("delete-account function failed:", fnRes.status, fnText);
-        }
-
-        const { data: userPosts } = await sb.from("posts").select("media_url").eq("author_id", uid);
-        const paths = (userPosts || [])
-          .map((p) => p.media_url?.split("/storage/v1/object/public/alpha-media/")[1]?.split("?")[0])
-          .filter(Boolean);
-        if (paths.length) await sb.storage.from("alpha-media").remove(paths).catch(() => {});
-
-        await sb.from("posts").delete().eq("author_id", uid);
-        const { error: profErr } = await sb.from("profiles").delete().eq("id", uid);
-        if (profErr) throw profErr;
-
-        delete profilesCache[uid];
-        delete avatarMap[uid];
-        saveProfilesCache();
-        saveAvatarCache();
-
-        await sb.auth.signOut();
-        statusMessage = "Profile and posts deleted. Signed out.";
-        render();
-      } catch (err) {
-        statusMessage = "Delete failed: " + (err?.message || "check RLS policy");
-        render();
-      }
-    }
-
     async function createPost(e) {
       e.preventDefault();
       if (!sb || !currentUser || isPublishing) return;
@@ -1328,14 +1260,7 @@
             <input name="avatarUrl" type="url" value="${esc(rawAvatar)}" placeholder="https://..." />
             <button type="submit" class="primary" ${isUpdatingAvatar ? "disabled" : ""}>${isUpdatingAvatar ? "Saving..." : "Save Profile"}</button>
           </form>
-        </div>` + renderProfilePostsManager(myPosts) + `
-        <div class="card stack" style="border-color: rgba(248,113,113,0.35);">
-          <h3 style="margin:0;color:var(--danger);">Danger Zone</h3>
-          <div class="muted">Permanently removes your profile, your posts, and signs you out.</div>
-          <div class="actions" style="margin:0;">
-            <button type="button" class="sm danger" onclick="deleteAccountFromProfile()">Delete Account</button>
-          </div>
-        </div>`;
+        </div>` + renderProfilePostsManager(myPosts);
         bindLiveVideoStream(); renderModal(); return;
       }
 
