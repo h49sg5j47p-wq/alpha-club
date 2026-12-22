@@ -100,7 +100,7 @@
     .modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.86); display: flex; align-items: center; justify-content: center; padding: 14px; }
     .modal-card { width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
 
-    /* Live Studio — TikTok-style full-bleed overlay */
+    /* Live Studio — flicker-free full-bleed overlay */
     .live-studio {
       position: relative;
       border-radius: 16px;
@@ -133,9 +133,12 @@
       display: block;
       background: #07080a;
       z-index: 1;
+      transform: translateZ(0);
+      backface-visibility: hidden;
+      will-change: transform;
     }
     .live-studio.mirror video {
-      transform: scaleX(-1);
+      transform: scaleX(-1) translateZ(0);
     }
     .live-fallback-stage {
       position: relative;
@@ -178,8 +181,7 @@
       gap: 8px;
       padding: 6px 10px;
       border-radius: 999px;
-      background: rgba(11, 11, 14, 0.55);
-      backdrop-filter: blur(8px);
+      background: rgba(11, 11, 14, 0.74);
       border: none;
     }
     .live-host-strip .avatar { width: 32px; height: 32px; }
@@ -201,8 +203,7 @@
       z-index: 12;
       padding: 7px 12px;
       border-radius: 999px;
-      background: rgba(212, 175, 55, 0.25);
-      backdrop-filter: blur(8px);
+      background: rgba(24, 20, 10, 0.9);
       border: 1px solid rgba(212, 175, 55, 0.65);
       color: var(--gold);
       font-size: 12px;
@@ -225,7 +226,6 @@
       padding: 4px;
       background: transparent;
       border: none;
-      backdrop-filter: none;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -254,8 +254,7 @@
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
     }
     .live-chat-overlay input {
-      background: rgba(11, 11, 14, 0.65);
-      backdrop-filter: blur(8px);
+      background: rgba(11, 11, 14, 0.78);
       border-color: rgba(255, 255, 255, 0.16);
       padding: 8px 12px;
       font-size: 13px;
@@ -272,8 +271,7 @@
       flex: 0 0 auto;
       padding: 5px 9px;
       font-size: 11px;
-      background: rgba(11, 11, 14, 0.62);
-      backdrop-filter: blur(6px);
+      background: rgba(11, 11, 14, 0.76);
     }
     .live-hud-bottom {
       position: fixed;
@@ -284,8 +282,7 @@
       margin: 0;
       padding: 6px 8px;
       border-radius: 14px;
-      background: rgba(11, 11, 14, 0.68);
-      backdrop-filter: blur(10px);
+      background: rgba(11, 11, 14, 0.82);
       border: 1px solid rgba(255, 255, 255, 0.12);
       display: flex;
       align-items: center;
@@ -312,7 +309,7 @@
     }
     .live-chip {
       display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
-      font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.75);
+      font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.82);
       border: 1px solid rgba(255, 255, 255, 0.16); color: var(--text); white-space: nowrap;
     }
     .live-chip.on { background: rgba(220, 38, 38, 0.94); border-color: rgba(254, 202, 202, 0.5); color: #fff; }
@@ -406,7 +403,7 @@
     let livePresenceCounts = {}, likedLiveIds = new Set(), liveChatMessages = [], liveGiftAlert = "";
     let liveFacingMode = "user", liveCamEnabled = true, liveMicEnabled = true, liveFullscreen = true, cameraStatusNote = "";
     let doneTasks = loadDoneTasks(), selectedDmUserId = "", privateMessages = [], notificationsList = [];
-    let chatMode = "group", searchQuery = "", searchDebounceTimer = null, syncDebounceTimer = null;
+    let chatMode = "group", searchQuery = "", searchDebounceTimer = null, syncDebounceTimer = null, liveSyncTimer = null;
     let isSyncing = false, isManualRefreshing = false, notifModalOpen = false, authOpen = false, statusMessage = "";
     let realtimeChannels = [], isPublishing = false, isUpdatingAvatar = false;
     let profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
@@ -446,6 +443,12 @@
       const prevY = window.scrollY || window.pageYOffset || 0;
       fn(); bindLiveVideoStream();
       requestAnimationFrame(() => { if (Math.abs((window.scrollY || 0) - prevY) > 2) window.scrollTo({ top: prevY, behavior: "instant" }); });
+    }
+    function scheduleLiveSync(delay = 1200) {
+      clearTimeout(liveSyncTimer);
+      liveSyncTimer = setTimeout(() => {
+        loadLiveSessions().then(() => { if (state.tab === "live") renderPreserveScroll(render); });
+      }, delay);
     }
     function renderHeader() {
       const apEl = document.getElementById("apBalance"), realEl = document.getElementById("realRate"), badgeEl = document.getElementById("notifCount");
@@ -580,7 +583,13 @@
       leaveLivePresence(); if (!sb || !sessionId) return;
       const key = currentUser?.id || ("guest-" + Math.random().toString(36).slice(2, 8));
       const ch = sb.channel(`alpha-live-room-${sessionId}`, { config: { presence: { key } } });
-      const syncCount = () => { livePresenceCounts[String(sessionId)] = Math.max(1, Object.keys(ch.presenceState()).length); renderPreserveScroll(render); };
+      const syncCount = () => {
+        const nextCount = Math.max(1, Object.keys(ch.presenceState()).length);
+        if (livePresenceCounts[String(sessionId)] !== nextCount) {
+          livePresenceCounts[String(sessionId)] = nextCount;
+          if (state.tab === "live") renderPreserveScroll(render);
+        }
+      };
       ch.on("presence", { event: "sync" }, syncCount).on("presence", { event: "join" }, syncCount).on("presence", { event: "leave" }, syncCount)
         .subscribe(async (status) => { if (status === "SUBSCRIBED") { await ch.track({ user_id: currentUser?.id || null, name: currentProfile?.username || "Viewer", joined_at: Date.now() }); syncCount(); } });
       livePresenceChannel = ch;
@@ -590,7 +599,8 @@
       const v = document.getElementById("myLiveVideo");
       if (!v || !activeLiveStream) return;
       if (v.srcObject !== activeLiveStream) v.srcObject = activeLiveStream;
-      v.muted = true; v.playsInline = true; v.play().catch(() => {});
+      v.muted = true; v.playsInline = true;
+      if (v.paused) v.play().catch(() => {});
     }
     async function attachCameraStream(facing = "user") {
       stopCameraStream(); cameraStatusNote = "";
@@ -865,10 +875,10 @@
         .on("postgres_changes", { event: "*", schema: "public", table: "post_likes" }, () => loadInteractions().then(() => renderPreserveScroll(render)))
         .on("postgres_changes", { event: "*", schema: "public", table: "post_votes" }, () => loadInteractions().then(() => scheduleSync(400)))
         .on("postgres_changes", { event: "*", schema: "public", table: "post_shares" }, () => loadInteractions().then(() => scheduleSync(400)))
-        .on("postgres_changes", { event: "*", schema: "public", table: "live_sessions" }, () => loadLiveSessions().then(() => renderPreserveScroll(render)))
-        .on("postgres_changes", { event: "*", schema: "public", table: "live_likes" }, () => loadInteractions().then(() => loadLiveSessions().then(() => renderPreserveScroll(render))))
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_chat_messages" }, (p) => { if (watchingLiveSession && String(p.new?.session_id) === String(watchingLiveSession.id)) loadLiveChat(watchingLiveSession.id).then(() => renderPreserveScroll(render)); })
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_gifts" }, (p) => { if (watchingLiveSession && String(p.new?.session_id) === String(watchingLiveSession.id)) { liveGiftAlert = `${p.new.sender_name} sent ${p.new.gift_label}`; renderPreserveScroll(render); } })
+        .on("postgres_changes", { event: "*", schema: "public", table: "live_sessions" }, () => scheduleLiveSync(1200))
+        .on("postgres_changes", { event: "*", schema: "public", table: "live_likes" }, () => loadInteractions().then(() => scheduleLiveSync(1200)))
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_chat_messages" }, (p) => { if (watchingLiveSession && String(p.new?.session_id) === String(watchingLiveSession.id)) loadLiveChat(watchingLiveSession.id).then(() => { if (state.tab === "live") renderPreserveScroll(render); }); })
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_gifts" }, (p) => { if (watchingLiveSession && String(p.new?.session_id) === String(watchingLiveSession.id)) { liveGiftAlert = `${p.new.sender_name} sent ${p.new.gift_label}`; if (state.tab === "live") renderPreserveScroll(render); } })
         .subscribe();
       realtimeChannels.push(ch);
     }
