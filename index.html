@@ -197,6 +197,11 @@
 
     function loadAvatarCache() { try { return JSON.parse(localStorage.getItem(AVATAR_CACHE_KEY) || "{}"); } catch (e) { return {}; } }
     function saveAvatarCache() { try { localStorage.setItem(AVATAR_CACHE_KEY, JSON.stringify(avatarMap)); } catch (e) {} }
+    function withCacheBust(url, stamp) {
+      if (!url) return "";
+      const base = String(url).split("?")[0];
+      return `${base}?v=${stamp || Date.now()}`;
+    }
     function loadDoneTasks() { try { return new Set(JSON.parse(localStorage.getItem(TASKS_STORAGE_KEY) || "[]")); } catch (e) { return new Set(); } }
     function saveDoneTasks() { try { localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify([...doneTasks])); } catch (e) {} }
     function loadState() {
@@ -273,10 +278,15 @@
 
     async function loadMembers() {
       if (!sb) return;
-      const { data } = await sb.from("profiles").select("id, username, avatar_url, bio, ap").limit(100);
+      const { data } = await sb.from("profiles").select("id, username, avatar_url, bio, ap, updated_at").limit(100);
       if (Array.isArray(data)) {
         membersList = data;
-        data.forEach((m) => { if (m.id && m.avatar_url) avatarMap[m.id] = m.avatar_url; });
+        data.forEach((m) => {
+          if (m.id && m.avatar_url) {
+            const stamp = m.updated_at ? new Date(m.updated_at).getTime() : Date.now();
+            avatarMap[m.id] = withCacheBust(m.avatar_url, stamp);
+          }
+        });
         saveAvatarCache();
       }
     }
@@ -562,14 +572,23 @@
       e.preventDefault(); if (!sb || !currentUser || isUpdatingAvatar) return; isUpdatingAvatar = true; render();
       try {
         const f = e.target.elements;
-        let url = (f.avatarUrl?.value || "").trim() || getAvatarUrl(currentUser.id, currentProfile?.avatar_url || "");
+        let url = (f.avatarUrl?.value || "").trim().split("?")[0] || getAvatarUrl(currentUser.id, currentProfile?.avatar_url || "").split("?")[0];
         const file = f.avatarFile?.files?.[0];
-        if (file) { const ext = (file.name.split(".").pop() || "jpg").toLowerCase(), path = `${currentUser.id}/avatar-${Date.now()}.${ext}`; const { error } = await sb.storage.from("alpha-media").upload(path, file); if (error) throw error; url = sb.storage.from("alpha-media").getPublicUrl(path).data.publicUrl; }
-        if (url) { avatarMap[currentUser.id] = url; saveAvatarCache(); }
+        if (file) {
+          const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+          const path = `${currentUser.id}/avatar-${Date.now()}.${ext}`;
+          const { error } = await sb.storage.from("alpha-media").upload(path, file, { upsert: true });
+          if (error) throw error;
+          url = sb.storage.from("alpha-media").getPublicUrl(path).data.publicUrl.split("?")[0];
+        }
+        const stamp = Date.now();
+        const bustedUrl = url ? withCacheBust(url, stamp) : "";
+        if (bustedUrl) { avatarMap[currentUser.id] = bustedUrl; saveAvatarCache(); }
         const bio = (f.bio?.value || "").trim().slice(0, 180);
         const username = displayHandle(currentProfile, currentUser);
-        currentProfile = { ...(currentProfile || {}), id: currentUser.id, username, ap: state.ap, bio, avatar_url: url };
-        await sb.from("profiles").upsert({ id: currentUser.id, username, ap: state.ap, bio, avatar_url: url || null }, { onConflict: "id" });
+        const updatedAt = new Date(stamp).toISOString();
+        currentProfile = { ...(currentProfile || {}), id: currentUser.id, username, ap: state.ap, bio, avatar_url: url, updated_at: updatedAt };
+        await sb.from("profiles").upsert({ id: currentUser.id, username, ap: state.ap, bio, avatar_url: url || null, updated_at: updatedAt }, { onConflict: "id" });
         statusMessage = "Profile saved."; await loadMembers();
       } catch (err) { statusMessage = err.message; }
       finally { isUpdatingAvatar = false; render(); }
@@ -596,28 +615,43 @@
       await loadLiveSessions(); saveState(); render();
     }
 
-    async function openUserProfileModal(uid, fallbackName = "Member") {
-      if (!uid) return;
-      if (currentUser && uid === currentUser.id) { closeModal(); switchTab("profile"); return; }
-      const m = membersList.find((x) => x.id === uid) || {};
-      const handle = displayHandle(m, { email: fallbackName });
-      let followersCount = 0, followingCount = 0;
-      if (sb) {
-        const [{ count: frs }, { count: fng }] = await Promise.all([
-          sb.from("follows").select("*", { count: "exact", head: true }).eq("following_id", uid),
-          sb.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", uid)
+    async function openUserProfileModal(uid, fallbackName = "Member", postId = null) {
+      notifModalOpen = false;
+      const targetPost = postId ? state.posts.find((p) => String(p.id) === String(postId)) : null;
+      const resolvedUid = uid || targetPost?.author_id || "";
+      const resolvedName = fallbackName || targetPost?.author || "Member";
+      const m = membersList.find((x) => String(x.id) === String(resolvedUid)) || {};
+      const handle = displayHandle(m, { email: resolvedName });
+      let followersCount = 0, followingCount = 0, freshAvatar = m.avatar_url || "", freshBio = m.bio || "", freshAp = m.ap || 0;
+      if (sb && resolvedUid) {
+        const [{ data: prof }, { count: frs }, { count: fng }] = await Promise.all([
+          sb.from("profiles").select("username, avatar_url, bio, ap, updated_at").eq("id", resolvedUid).maybeSingle(),
+          sb.from("follows").select("*", { count: "exact", head: true }).eq("following_id", resolvedUid),
+          sb.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", resolvedUid)
         ]);
+        if (prof) {
+          freshAvatar = prof.avatar_url || freshAvatar;
+          freshBio = prof.bio ?? freshBio;
+          freshAp = prof.ap ?? freshAp;
+          const stamp = prof.updated_at ? new Date(prof.updated_at).getTime() : Date.now();
+          if (freshAvatar) { avatarMap[resolvedUid] = withCacheBust(freshAvatar, stamp); saveAvatarCache(); }
+        }
         followersCount = frs || 0; followingCount = fng || 0;
       }
-      const userPosts = state.posts.filter((p) => String(p.author_id) === String(uid));
+      const userPosts = state.posts.filter((p) => resolvedUid ? String(p.author_id) === String(resolvedUid) : p.author === resolvedName);
       const totalFires = userPosts.reduce((s, p) => s + Number(p.fires || 0), 0);
       const totalReal = userPosts.reduce((s, p) => s + Number(p.real || 0), 0);
       activeUserProfile = {
-        id: uid, username: handle, avatar_url: getAvatarUrl(uid, m.avatar_url || ""),
-        bio: m.bio || "", ap: m.ap || 0, followers: followersCount, following: followingCount,
+        id: resolvedUid, username: displayHandle({ username: profHandle(m, handle) }, { email: resolvedName }),
+        avatar_url: getAvatarUrl(resolvedUid, freshAvatar),
+        bio: freshBio, ap: freshAp, followers: followersCount, following: followingCount,
         postsCount: userPosts.length, totalFires, totalReal, posts: userPosts.slice(0, 6)
       };
       renderModal();
+    }
+    function profHandle(m, fallback) {
+      const u = String(m?.username || "").trim();
+      return (u && !u.includes("@")) ? u : fallback;
     }
     function openNotificationsModal() { notifModalOpen = true; activeUserProfile = null; renderModal(); }
     function closeModal() { notifModalOpen = false; activeUserProfile = null; renderModal(); }
@@ -630,7 +664,7 @@
       const root = document.getElementById("modalRoot");
       if (!root) return;
       if (activeUserProfile) {
-        const u = activeUserProfile, isF = followingIds.has(u.id);
+        const u = activeUserProfile, isOwn = Boolean(currentUser && u.id && String(u.id) === String(currentUser.id)), isF = followingIds.has(u.id);
         root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-card stack">
           <div class="row">
             <div class="user-row">${renderAvatar(u.username, u.avatar_url, "lg")}<div><h3 class="profile-name">${esc(u.username)}</h3><span class="pill gold">${Number(u.ap || 0).toLocaleString()} AP</span></div></div>
@@ -643,7 +677,7 @@
             <div class="profile-stat"><strong>${u.postsCount ?? 0}</strong><span>Proofs</span></div>
             <div class="profile-stat"><strong>🔥 ${u.totalFires ?? 0}</strong><span>✓ ${u.totalReal ?? 0} Real</span></div>
           </div>
-          ${currentUser ? `<div class="actions"><button type="button" class="sm ${isF ? "following" : "primary"}" onclick="toggleFollow('${esc(u.id)}').then(() => openUserProfileModal('${esc(u.id)}', '${esc(u.username)}'))">${isF ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="closeModal(); selectedDmUserId='${esc(u.id)}'; chatMode='private'; switchTab('chat'); loadPrivateMessages().then(render);">✉ DM</button></div>` : ""}
+          ${currentUser && u.id ? `<div class="actions">${isOwn ? `<button type="button" class="sm primary" onclick="closeModal(); switchTab('profile');">Edit My Profile</button>` : `<button type="button" class="sm ${isF ? "following" : "primary"}" onclick="toggleFollow('${esc(u.id)}').then(() => openUserProfileModal('${esc(u.id)}', '${esc(u.username)}'))">${isF ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="closeModal(); selectedDmUserId='${esc(u.id)}'; chatMode='private'; switchTab('chat'); loadPrivateMessages().then(render);">✉ DM</button>`}</div>` : ""}
           ${(u.posts || []).length ? `<div class="stack"><div class="muted" style="font-weight:700;">Recent Proofs</div>${u.posts.map((p) => `<div class="mini-post"><div class="row"><span class="badge verified">${esc(p.category)}</span><span class="muted">🔥 ${p.fires} • ✓ ${p.real}</span></div><div style="margin-top:6px;">${esc(p.text)}</div></div>`).join("")}</div>` : ""}
         </div></div>`;
         return;
@@ -753,7 +787,7 @@
         const hay = `${p.author || ""} ${p.text || ""} ${p.category || ""}`.toLowerCase();
         const hiddenStyle = q && !hay.includes(q) ? ` style="display:none;"` : "";
         const key = String(p.id), liked = likedPostIds.has(key), myVote = voteMap.get(key), shared = sharedPostIds.has(key);
-        return `<article class="card" data-search="${esc(hay)}"${hiddenStyle}><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when)}</div></div></div><span class="badge verified">${esc(p.status)}</span></div><p class="post-text">${esc(p.text)}</p>${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}<div class="muted">Category: ${esc(p.category)} • ${p.views} views • ${p.shares} shares</div><div class="actions"><button type="button" class="sm ${liked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${p.fires}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${p.real})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${p.fake})</button><button type="button" class="sm ${shared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${p.shares})</button></div></article>`;
+        return `<article class="card" data-search="${esc(hay)}"${hiddenStyle}><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}', '${esc(p.id)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when)}</div></div></div><span class="badge verified">${esc(p.status)}</span></div><p class="post-text">${esc(p.text)}</p>${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}<div class="muted">Category: ${esc(p.category)} • ${p.views} views • ${p.shares} shares</div><div class="actions"><button type="button" class="sm ${liked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${p.fires}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${p.real})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${p.fake})</button><button type="button" class="sm ${shared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${p.shares})</button></div></article>`;
       }).join("") : `<div class="card"><div class="muted">No safe posts to display.</div></div>`;
       app.innerHTML = auth + authForm + renderSearchBar() + feedHtml;
       bindLiveVideoStream(); renderModal();
