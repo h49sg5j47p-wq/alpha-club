@@ -191,7 +191,7 @@
     let liveFacingMode = "user", liveCamEnabled = true, liveMicEnabled = true, liveFullscreen = true, cameraStatusNote = "";
     let doneTasks = loadDoneTasks(), selectedDmUserId = "", privateMessages = [], notificationsList = [];
     let chatMode = "group", searchQuery = "", statusMessage = "", notifModalOpen = false, authOpen = false;
-    let isPublishing = false, isUpdatingAvatar = false, activeUserProfile = null, previousTab = "achievements";
+    let isPublishing = false, isUpdatingAvatar = false, isRefreshing = false, activeUserProfile = null, previousTab = "achievements";
     let followingIds = new Set(), profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
     let notifChannel = null, notifPollTimer = null, likeBusyIds = new Set();
 
@@ -246,7 +246,11 @@
       }
       return "";
     }
-    function getAvatarUrl(uid, fallback = "") { return fallback || (uid && avatarMap[uid]) || ""; }
+    function getAvatarUrl(uid, fallback = "") {
+      if (fallback) return fallback;
+      if (uid && Object.prototype.hasOwnProperty.call(avatarMap, uid)) return avatarMap[uid] || "";
+      return "";
+    }
     function renderAvatar(name, url = "", cls = "") {
       const clean = String(name || "A").includes("@") ? String(name).split("@")[0] : String(name || "A");
       const init = (clean.trim().slice(0, 2) || "A").toUpperCase();
@@ -268,11 +272,12 @@
       return `<div class="search-bar"><input id="alphaSearchInput" type="search" value="${esc(searchQuery)}" placeholder="Search posts, members, categories..." oninput="filterAlphaFeed(this.value)" />${searchQuery ? `<button type="button" class="sm" onclick="searchQuery='';filterAlphaFeed('');const el=document.getElementById('alphaSearchInput');if(el){el.value='';el.focus();}">Clear</button>` : ""}</div>`;
     }
     function renderHeader() {
-      const apEl = document.getElementById("apBalance"), realEl = document.getElementById("realRate"), badge = document.getElementById("notifCount");
+      const apEl = document.getElementById("apBalance"), realEl = document.getElementById("realRate"), badge = document.getElementById("notifCount"), refBtn = document.getElementById("refreshBtn");
       if (apEl) apEl.textContent = `${Number(currentProfile?.ap ?? state.ap ?? 0).toLocaleString()} AP`;
       if (realEl) realEl.textContent = `${computeRealRate()}% Real`;
       const unread = notificationsList.filter((n) => !n.is_read).length;
       if (badge) { badge.textContent = unread > 99 ? "99+" : String(unread); badge.style.display = unread > 0 ? "inline-flex" : "none"; }
+      if (refBtn) refBtn.classList.toggle("spinning", isRefreshing);
       document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
     }
 
@@ -281,12 +286,18 @@
       const { data } = await sb.from("profiles").select("id, username, avatar_url, bio, ap, updated_at").limit(100);
       if (Array.isArray(data)) {
         membersList = data;
+        const nextMap = {};
         data.forEach((m) => {
-          if (m.id && m.avatar_url) {
-            const stamp = m.updated_at ? new Date(m.updated_at).getTime() : Date.now();
-            avatarMap[m.id] = withCacheBust(m.avatar_url, stamp);
+          if (m.id) {
+            if (m.avatar_url) {
+              const stamp = m.updated_at ? new Date(m.updated_at).getTime() : Date.now();
+              nextMap[m.id] = withCacheBust(m.avatar_url, stamp);
+            } else {
+              nextMap[m.id] = "";
+            }
           }
         });
+        avatarMap = nextMap;
         saveAvatarCache();
       }
     }
@@ -630,11 +641,12 @@
           sb.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", resolvedUid)
         ]);
         if (prof) {
-          freshAvatar = prof.avatar_url || freshAvatar;
+          freshAvatar = prof.avatar_url || "";
           freshBio = prof.bio ?? freshBio;
           freshAp = prof.ap ?? freshAp;
           const stamp = prof.updated_at ? new Date(prof.updated_at).getTime() : Date.now();
-          if (freshAvatar) { avatarMap[resolvedUid] = withCacheBust(freshAvatar, stamp); saveAvatarCache(); }
+          avatarMap[resolvedUid] = freshAvatar ? withCacheBust(freshAvatar, stamp) : "";
+          saveAvatarCache();
         }
         followersCount = frs || 0; followingCount = fng || 0;
       }
@@ -643,7 +655,7 @@
       const totalReal = userPosts.reduce((s, p) => s + Number(p.real || 0), 0);
       activeUserProfile = {
         id: resolvedUid, username: displayHandle({ username: profHandle(m, handle) }, { email: resolvedName }),
-        avatar_url: getAvatarUrl(resolvedUid, freshAvatar),
+        avatar_url: getAvatarUrl(resolvedUid, freshAvatar ? withCacheBust(freshAvatar, Date.now()) : ""),
         bio: freshBio, ap: freshAp, followers: followersCount, following: followingCount,
         postsCount: userPosts.length, totalFires, totalReal, posts: userPosts.slice(0, 6)
       };
@@ -653,7 +665,7 @@
       const u = String(m?.username || "").trim();
       return (u && !u.includes("@")) ? u : fallback;
     }
-    function openNotificationsModal() { notifModalOpen = true; activeUserProfile = null; renderModal(); }
+    function openNotificationsModal() { notifModalOpen = true; activeUserProfile = null; renderModal(); loadNotifications(); }
     function closeModal() { notifModalOpen = false; activeUserProfile = null; renderModal(); }
     async function markAllNotificationsRead() {
       if (!sb || !currentUser) return;
@@ -757,7 +769,7 @@
       }
       if (state.tab === "profile") {
         if (!currentUser) { app.innerHTML = auth + authForm + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">Profile</span></div><div class="card"><button class="primary" onclick="authOpen=true;render();">Sign In</button></div>`; bindLiveVideoStream(); renderModal(); return; }
-        const myAvatar = getAvatarUrl(currentUser.id, currentProfile?.avatar_url || "");
+        const myAvatar = getAvatarUrl(currentUser.id, currentProfile?.avatar_url ? withCacheBust(currentProfile.avatar_url, Date.now()) : "");
         const bioVal = currentProfile?.bio || "";
         const myPosts = state.posts.filter((p) => String(p.author_id) === String(currentUser.id));
         app.innerHTML = auth + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">My Profile</span></div><div class="card stack">
@@ -794,8 +806,29 @@
     }
 
     async function handleAuth(e) { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: e.target.email.value.trim(), password: e.target.password.value }); statusMessage = error ? error.message : "Signed in."; authOpen = !error; render(); }
-    async function refreshAlphaAll(manual = false) { await syncFromSupabase(); if (manual) { statusMessage = "Refreshed."; render(); } }
+    async function refreshAlphaAll(manual = false) {
+      if (isRefreshing) return;
+      isRefreshing = true;
+      renderHeader();
+      try {
+        await loadMembers();
+        if (currentUser) {
+          const { data: prof } = await sb.from("profiles").select("*").eq("id", currentUser.id).maybeSingle();
+          if (prof) { currentProfile = prof; if (typeof prof.ap === "number") state.ap = prof.ap; }
+          await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages()]);
+        }
+        await syncFromSupabase();
+        if (manual) { statusMessage = `Refreshed at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}.`; render(); }
+      } catch (err) {
+        if (manual) { statusMessage = "Refresh issue: " + (err?.message || "check connection"); render(); }
+      } finally {
+        isRefreshing = false;
+        renderHeader();
+      }
+    }
     document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshAlphaAll(false); });
+    window.addEventListener("pageshow", () => refreshAlphaAll(false));
     render();
     if (sb) {
       sb.auth.getSession().then(async ({ data }) => {
