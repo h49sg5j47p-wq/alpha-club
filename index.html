@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Alpha — Discipline • Wealth • Mastery</title>
+  <meta name="description" content="ALPHA — Discipline, Wealth, Mastery. Daily proof feed, Real/Fake voting, live sessions, chat, and AP tasks." />
   <meta name="theme-color" content="#0b0b0e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
@@ -16,7 +17,7 @@
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-overflow-scrolling: touch; overscroll-behavior-y: none; overflow-x: hidden; }
-    header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(12px + env(safe-area-inset-top)) 14px 12px; background: #0b0b0e; border-bottom: 1px solid var(--border); transform: translateZ(0); }
+    header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(12px + env(safe-area-inset-top)) 14px 12px; background: rgba(11, 11, 14, 0.96); border-bottom: 1px solid var(--border); transform: translateZ(0); }
     .brand-title { font-size: 22px; font-weight: 800; letter-spacing: 0.08em; color: var(--gold); line-height: 1.05; }
     .brand-sub { font-size: 11px; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
     .header-right { display: flex; align-items: center; gap: 8px; }
@@ -30,7 +31,7 @@
     .pill.ok { color: var(--ok); border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.12); }
     main { max-width: 760px; margin: 0 auto; padding: 14px 14px calc(120px + env(safe-area-inset-bottom)); }
     .search-bar { display: flex; gap: 8px; margin-bottom: 12px; }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px; overflow: hidden; }
+    .card { background: linear-gradient(180deg, rgba(25, 28, 34, 0.92), rgba(19, 21, 25, 0.98)); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 18px; padding: 16px; margin-bottom: 14px; overflow: hidden; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-width: 0; }
     .user-row { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 200px; }
     .user-row > div { min-width: 0; flex: 1; }
@@ -77,7 +78,7 @@
     .analytics-box { padding: 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); }
     .analytics-box strong { display: block; font-size: 15px; color: var(--gold); }
     .analytics-box span { font-size: 11px; color: var(--muted); }
-    .comment-item { font-size: 14px; color: var(--muted); }
+    .comment-item { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.06); font-size: 14px; color: var(--text); }
     .notif-item { padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); }
     .notif-item.unread { border-color: rgba(212, 175, 55, 0.5); background: var(--gold-soft); }
     .comment-form { display: flex; gap: 8px; margin-top: 10px; }
@@ -85,7 +86,7 @@
     .comment-form input { flex: 1; }
     .comment-form button { width: auto; flex-shrink: 0; }
     .stack { display: flex; flex-direction: column; gap: 10px; }
-    .auth-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); }
+    .auth-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(135deg, rgba(212, 175, 55, 0.14), rgba(19, 21, 25, 0.96)); border: 1px solid rgba(212, 175, 55, 0.28); }
     .notice { font-size: 13px; color: var(--gold); margin-top: 6px; word-break: break-word; }
     .modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.86); display: flex; align-items: center; justify-content: center; padding: 14px; }
     .modal-card { width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
@@ -143,7 +144,7 @@
       </button>
       <div class="stats">
         <span class="pill ok" id="realRate">98% Real</span>
-        <span class="pill gold" id="apBalance">50 AP</span>
+        <span class="pill gold" id="apBalance">Guest</span>
       </div>
     </div>
   </header>
@@ -256,6 +257,7 @@
           posts: [],
           chat: [{ author: "Klevis Drakonel", text: "Evening check-in: stay consistent." }],
           ...parsed,
+          tab: "achievements",
           ap: typeof parsed.ap === "number" ? parsed.ap : WELCOME_AP
         };
       } catch (e) { return { tab: "achievements", ap: WELCOME_AP, posts: [], chat: [] }; }
@@ -396,8 +398,14 @@
     }
     function renderHeader() {
       const apEl = document.getElementById("apBalance"), realEl = document.getElementById("realRate"), badge = document.getElementById("notifCount"), refBtn = document.getElementById("refreshBtn");
-      const currentAp = Number(currentProfile?.ap ?? state.ap ?? WELCOME_AP);
-      if (apEl) apEl.textContent = `${currentAp.toLocaleString()} AP`;
+      if (apEl) {
+        if (currentUser) {
+          const currentAp = Number(currentProfile?.ap ?? state.ap ?? WELCOME_AP);
+          apEl.textContent = `${currentAp.toLocaleString()} AP`;
+        } else {
+          apEl.textContent = "Guest";
+        }
+      }
       if (realEl) realEl.textContent = `${computeRealRate()}% Real`;
       const unread = notificationsList.filter((n) => !n.is_read).length;
       if (badge) { badge.textContent = unread > 99 ? "99+" : String(unread); badge.style.display = unread > 0 ? "inline-flex" : "none"; }
@@ -1134,19 +1142,26 @@
       renderHeader();
       const app = document.getElementById("app");
       const handle = displayHandle(currentProfile, currentUser);
-      const auth = `<div class="auth-bar"><div><div class="muted">${currentUser ? `Signed in: <strong>${esc(handle)}</strong>` : "Guest mode"}</div>${statusMessage ? `<div class="notice">${esc(statusMessage)}</div>` : ""}</div>${currentUser ? `<button type="button" onclick="sb.auth.signOut()">Sign Out</button>` : `<div class="actions" style="margin:0;"><button type="button" class="${authMode === "signin" ? "primary" : ""}" onclick="authOpen=true;authMode='signin';render();">Sign In</button><button type="button" class="${authMode === "signup" ? "primary" : ""}" onclick="authOpen=true;authMode='signup';render();">Sign Up</button></div>`}</div>`;
+      const auth = `<div class="auth-bar">
+        <div>
+          <div style="font-weight:700;">${currentUser ? `Welcome back, <span style="color:var(--gold);">${esc(handle)}</span>` : "Prove your discipline. Earn AP."}</div>
+          <div class="muted">${currentUser ? "Active member" : "Join the community to vote, post proofs, and unlock +50 AP."}</div>
+          ${statusMessage ? `<div class="notice">${esc(statusMessage)}</div>` : ""}
+        </div>
+        ${currentUser ? `<button type="button" class="sm" onclick="sb.auth.signOut()">Sign Out</button>` : `<div class="actions" style="margin:0;"><button type="button" class="sm ${authMode === "signin" ? "primary" : ""}" onclick="authOpen=true;authMode='signin';render();">Sign In</button><button type="button" class="sm primary" onclick="authOpen=true;authMode='signup';render();">Sign Up</button></div>`}
+      </div>`;
       const authForm = authOpen && !currentUser
         ? `<form class="card stack" onsubmit="handleAuth(event)">
             <div class="row"><h3 style="margin:0;">${authMode === "signup" ? "Create Alpha Account (+50 AP)" : "Sign In to Alpha"}</h3><div class="actions" style="margin:0;"><button type="button" class="sm ${authMode === "signin" ? "primary" : ""}" onclick="authMode='signin';render();">Sign In</button><button type="button" class="sm ${authMode === "signup" ? "primary" : ""}" onclick="authMode='signup';render();">Sign Up</button></div></div>
             ${authMode === "signup" ? `<input name="username" type="text" placeholder="Username (optional)" maxlength="32" />` : ""}
             <input name="email" type="email" placeholder="Email" required />
             <input name="password" type="password" placeholder="Password (min 6 chars)" minlength="6" required />
-            <button class="primary" type="submit">${authMode === "signup" ? "Create Account (Sign Up)" : "Sign In"}</button>
+            <button class="primary" type="submit">${authMode === "signup" ? "Create Account & Open Feed" : "Sign In"}</button>
           </form>`
         : "";
 
       if (state.tab === "post") {
-        app.innerHTML = auth + authForm + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">New Proof</span></div><form class="card stack" onsubmit="createPost(event)"><h3 style="margin:0;">New Proof Post</h3><input name="author" value="${esc(handle)}" required /><select name="category"><option value="motivation">Motivation</option><option value="discipline">Discipline</option><option value="economy">Economy</option><option value="philosophy">Philosophy</option><option value="health">Health</option><option value="gym">Gym</option><option value="finance">Finance</option><option value="mindset">Mindset</option></select><textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea><input name="media" type="file" accept="image/*,video/*" /><button class="primary" type="submit" ${isPublishing ? "disabled" : ""}>${isPublishing ? "Publishing..." : "Publish (+50 AP)"}</button></form>`;
+        app.innerHTML = auth + authForm + `<form class="card stack" onsubmit="createPost(event)"><h3 style="margin:0;">New Proof Post</h3><input name="author" value="${esc(handle)}" required /><select name="category"><option value="motivation">Motivation</option><option value="discipline">Discipline</option><option value="economy">Economy</option><option value="philosophy">Philosophy</option><option value="health">Health</option><option value="gym">Gym</option><option value="finance">Finance</option><option value="mindset">Mindset</option></select><textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea><input name="media" type="file" accept="image/*,video/*" /><button class="primary" type="submit" ${isPublishing ? "disabled" : ""}>${isPublishing ? "Publishing..." : "Publish (+50 AP)"}</button></form>`;
         bindLiveVideoStream(); renderModal(); return;
       }
       if (state.tab === "live") {
@@ -1188,7 +1203,7 @@
             </div>
           </div>` : "";
 
-        app.innerHTML = auth + authForm + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">Live Studio</span></div>` + studioHtml +
+        app.innerHTML = auth + authForm + studioHtml +
           `<form class="card stack" onsubmit="startLiveSession(event)"><div class="row"><h3 style="margin:0;">ALPHA Live Studio</h3><span class="badge live">${liveSessions.length} ACTIVE</span></div><input name="title" placeholder="Live topic..." required /><select name="category"><option value="discipline">Discipline</option><option value="motivation">Motivation</option><option value="economy">Economy</option></select><button type="submit" class="primary">Go Live (Fullscreen)</button></form>` +
           liveSessions.map((s) => `<div class="live-room-card"><div class="row"><strong>${esc(s.host_name)}</strong><span class="badge live">LIVE</span></div><div>${esc(s.title)}</div><div class="actions" style="margin:0;"><button type="button" class="sm primary" onclick="watchLiveRoom('${esc(s.id)}')">Watch Fullscreen</button>${currentUser && s.host_id === currentUser.id ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(s.id)}')">End Live</button>` : ""}</div></div>`).join("");
         bindLiveVideoStream(); renderModal(); return;
@@ -1197,13 +1212,13 @@
         const others = membersList.filter((m) => !currentUser || m.id !== currentUser.id);
         if (!selectedDmUserId && others.length) selectedDmUserId = others[0].id;
         const dmThread = privateMessages.filter((m) => currentUser && ((m.sender_id === currentUser.id && m.recipient_id === selectedDmUserId) || (m.sender_id === selectedDmUserId && m.recipient_id === currentUser.id)));
-        app.innerHTML = auth + authForm + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">Messages</span></div><div class="card stack"><div class="row"><h3 style="margin:0;">Chat</h3><div class="actions" style="margin:0;"><button type="button" class="sm ${chatMode === "group" ? "primary" : ""}" onclick="chatMode='group';render();">Members</button><button type="button" class="sm ${chatMode === "private" ? "primary" : ""}" onclick="chatMode='private';loadPrivateMessages().then(render);">Private DM</button></div></div>${chatMode === "group" ? `${state.chat.map((m) => `<div class="comment-item"><strong>${esc(m.author)}:</strong> ${esc(m.text)}</div>`).join("")}<form class="comment-form" onsubmit="sendChat(event)"><input name="msg" placeholder="Type a message (+10 AP)..." required /><button type="submit">Send</button></form>` : !currentUser ? `<div class="muted">Sign in for DMs.</div>` : `<select onchange="selectedDmUserId=this.value;loadPrivateMessages().then(render);">${others.map((m) => `<option value="${esc(m.id)}" ${m.id === selectedDmUserId ? "selected" : ""}>${esc(displayHandle(m, { email: m.id }))}</option>`).join("")}</select>${dmThread.map((m) => `<div class="comment-item"><strong>${esc(m.sender_id === currentUser.id ? "You" : m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("")}<form class="comment-form" onsubmit="sendPrivateMessage(event)"><input name="msg" placeholder="Write a DM..." required /><button type="submit">Send</button></form>`}</div>`;
+        app.innerHTML = auth + authForm + `<div class="card stack"><div class="row"><h3 style="margin:0;">Chat</h3><div class="actions" style="margin:0;"><button type="button" class="sm ${chatMode === "group" ? "primary" : ""}" onclick="chatMode='group';render();">Members</button><button type="button" class="sm ${chatMode === "private" ? "primary" : ""}" onclick="chatMode='private';loadPrivateMessages().then(render);">Private DM</button></div></div>${chatMode === "group" ? `${state.chat.map((m) => `<div class="comment-item"><strong>${esc(m.author)}:</strong> ${esc(m.text)}</div>`).join("")}<form class="comment-form" onsubmit="sendChat(event)"><input name="msg" placeholder="Type a message (+10 AP)..." required /><button type="submit">Send</button></form>` : !currentUser ? `<div class="muted">Sign in for DMs.</div>` : `<select onchange="selectedDmUserId=this.value;loadPrivateMessages().then(render);">${others.map((m) => `<option value="${esc(m.id)}" ${m.id === selectedDmUserId ? "selected" : ""}>${esc(displayHandle(m, { email: m.id }))}</option>`).join("")}</select>${dmThread.map((m) => `<div class="comment-item"><strong>${esc(m.sender_id === currentUser.id ? "You" : m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("")}<form class="comment-form" onsubmit="sendPrivateMessage(event)"><input name="msg" placeholder="Write a DM..." required /><button type="submit">Send</button></form>`}</div>`;
         bindLiveVideoStream(); renderModal(); return;
       }
       if (state.tab === "challenges") {
         const doneCount = taskState.completed.length;
         const pct = Math.round((doneCount / ALPHA_TASKS.length) * 100);
-        app.innerHTML = auth + authForm + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">Daily Tasks (${taskState.dayKey})</span></div>
+        app.innerHTML = auth + authForm + `
           <div class="card stack">
             <div class="row"><h3 style="margin:0;">Daily Tasks & Rewards</h3><span class="pill gold">${doneCount}/${ALPHA_TASKS.length} Done</span></div>
             <div class="progress-wrap"><div class="progress-bar" style="width:${pct}%;"></div></div>
@@ -1234,7 +1249,7 @@
         bindLiveVideoStream(); renderModal(); return;
       }
       if (state.tab === "profile") {
-        if (!currentUser) { app.innerHTML = auth + authForm + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">Profile</span></div><div class="card"><button class="primary" onclick="authOpen=true;render();">Sign In</button></div>`; bindLiveVideoStream(); renderModal(); return; }
+        if (!currentUser) { app.innerHTML = auth + authForm + `<div class="card"><button class="primary" onclick="authOpen=true;render();">Sign In</button></div>`; bindLiveVideoStream(); renderModal(); return; }
         const cachedProf = profilesCache[currentUser.id] || {};
         const rawAvatar = currentProfile?.avatar_url || cachedProf.avatar_url || "";
         const stamp = currentProfile?.updated_at ? new Date(currentProfile.updated_at).getTime() : (cachedProf.updated_at ? new Date(cachedProf.updated_at).getTime() : Date.now());
@@ -1242,7 +1257,7 @@
         const bioVal = (currentProfile?.bio !== undefined && currentProfile?.bio !== null) ? currentProfile.bio : (cachedProf.bio || "");
         const myPosts = state.posts.filter((p) => isPostOwner(p));
         const currentAp = Number(currentProfile?.ap ?? state.ap ?? WELCOME_AP);
-        app.innerHTML = auth + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">My Profile</span></div><div class="card stack">
+        app.innerHTML = auth + `<div class="card stack">
           <div class="row"><div class="user-row">${renderAvatar(handle, myAvatar, "lg")}<div><h3 class="profile-name">${esc(handle)}</h3><span class="pill gold">${currentAp.toLocaleString()} AP</span></div></div><button type="button" class="sm primary" onclick="switchTab('post')">+ New Video / Proof</button></div>
           <div class="profile-stats-grid">
             <div class="profile-stat"><strong>${profileStats.followers}</strong><span>Followers</span></div>
@@ -1274,7 +1289,7 @@
         const key = String(p.id), liked = likedPostIds.has(key), myVote = voteMap.get(key), shared = sharedPostIds.has(key);
         const ownerControls = isPostOwner(p) ? `<button type="button" class="sm" onclick="openPostInspector('${esc(p.id)}')">Analyze</button><button type="button" class="sm danger" onclick="deletePostItem('${esc(p.id)}')">Delete</button>` : "";
         return `<article class="card" data-search="${esc(hay)}"${hiddenStyle}><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}', '${esc(p.id)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when)}</div></div></div><span class="badge verified">${esc(p.status)}</span></div><p class="post-text">${esc(p.text)}</p>${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}<div class="muted">Category: ${esc(p.category)} • ${p.views} views • ${p.shares} shares</div><div class="actions"><button type="button" class="sm ${liked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${p.fires}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${p.real})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${p.fake})</button><button type="button" class="sm ${shared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${p.shares})</button>${ownerControls}</div></article>`;
-      }).join("") : `<div class="card"><div class="muted">No safe posts to display.</div></div>`;
+      }).join("") : `<div class="card"><div class="muted">No proofs yet. Be the first to publish one in Post.</div></div>`;
       app.innerHTML = auth + authForm + renderSearchBar() + feedHtml;
       bindLiveVideoStream(); renderModal();
     }
@@ -1297,6 +1312,12 @@
           render();
           return;
         }
+        state.tab = "achievements";
+        previousTab = "achievements";
+        editingPostId = null;
+        inspectedPostId = null;
+        saveState();
+
         if (data?.user?.id && data?.session) {
           await sb.from("profiles").upsert({ id: data.user.id, username: desiredUsername, ap: WELCOME_AP }, { onConflict: "id" });
           currentUser = data.session.user;
@@ -1304,6 +1325,7 @@
           statusMessage = "Account created (+50 AP welcome bonus).";
           await refreshAlphaAll(false);
         } else {
+          authOpen = false;
           authMode = "signin";
           statusMessage = "Account created. Check email to confirm, then Sign In.";
           render();
@@ -1319,6 +1341,11 @@
       }
       currentUser = data?.session?.user || null;
       authOpen = false;
+      state.tab = "achievements";
+      previousTab = "achievements";
+      editingPostId = null;
+      inspectedPostId = null;
+      saveState();
       statusMessage = "Signed in.";
       await refreshAlphaAll(false);
     }
@@ -1371,6 +1398,11 @@
           bindNotificationChannel();
           render();
           return;
+        }
+        if (ev === "SIGNED_IN") {
+          state.tab = "achievements";
+          previousTab = "achievements";
+          saveState();
         }
         if (currentUser) {
           currentProfile = await fetchMyProfile(currentUser.id);
