@@ -48,6 +48,7 @@
     .post-text { margin: 12px 0 10px; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
     .media-box { margin: 10px 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #07080a; }
     .media-box img, .media-box video { display: block; width: 100%; max-height: 440px; object-fit: cover; }
+    .media-box.sm video, .media-box.sm img { max-height: 210px; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
     button, input, select, textarea { font: inherit; color: var(--text); }
     button { cursor: pointer; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); padding: 9px 13px; font-weight: 600; touch-action: manipulation; }
@@ -66,7 +67,11 @@
     .profile-stat { padding: 10px 8px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); text-align: center; }
     .profile-stat strong { display: block; font-size: 16px; color: var(--gold); }
     .profile-stat span { font-size: 11px; color: var(--muted); }
-    .mini-post { padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
+    .mini-post { padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .analytics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .analytics-box { padding: 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); }
+    .analytics-box strong { display: block; font-size: 15px; color: var(--gold); }
+    .analytics-box span { font-size: 11px; color: var(--muted); }
     .comment-item { font-size: 14px; color: var(--muted); }
     .notif-item { padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); }
     .notif-item.unread { border-color: rgba(212, 175, 55, 0.5); background: var(--gold-soft); }
@@ -113,7 +118,7 @@
     @keyframes live-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
     .live-room-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 
-    @media (max-width: 520px) { .profile-stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px) { .profile-stats-grid, .analytics-grid { grid-template-columns: repeat(2, 1fr); } }
     nav.bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr); background: #131519; border-top: 1px solid var(--border); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); transform: translateZ(0); }
     nav.bottom-nav button { background: transparent; border: none; color: var(--muted); padding: 8px 2px; font-size: 11px; white-space: nowrap; }
     nav.bottom-nav button.active { color: var(--gold); background: var(--gold-soft); }
@@ -195,6 +200,7 @@
     let isPublishing = false, isUpdatingAvatar = false, isRefreshing = false, activeUserProfile = null, previousTab = "achievements";
     let followingIds = new Set(), profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
     let notifChannel = null, notifPollTimer = null, likeBusyIds = new Set();
+    let profileFilter = "all", editingPostId = null, inspectedPostId = null, postBusyId = null;
 
     function loadProfilesCache() { try { return JSON.parse(localStorage.getItem(PROFILES_CACHE_KEY) || "{}"); } catch (e) { return {}; } }
     function saveProfilesCache() { try { localStorage.setItem(PROFILES_CACHE_KEY, JSON.stringify(profilesCache)); } catch (e) {} }
@@ -223,10 +229,32 @@
       const email = String(user?.email || u || "").trim();
       return email.includes("@") ? email.split("@")[0] : (email || "Alpha Member");
     }
+    function isPostOwner(p) {
+      if (!currentUser || !p) return false;
+      if (p.author_id && String(p.author_id) === String(currentUser.id)) return true;
+      const handle = displayHandle(currentProfile, currentUser).toLowerCase();
+      return !p.author_id && String(p.author || "").toLowerCase() === handle;
+    }
+    function analyzePost(p) {
+      const text = String(p.text || "").trim();
+      const words = text ? text.split(/\s+/).length : 0;
+      const real = Number(p.real || 0);
+      const fake = Number(p.fake || 0);
+      const votes = real + fake;
+      const realPct = votes ? Math.round((real / votes) * 100) : 100;
+      const fires = Number(p.fires || 0);
+      const shares = Number(p.shares || 0);
+      const views = Math.max(1, Number(p.views || 1));
+      const engagementPct = (((fires + shares + votes) / views) * 100).toFixed(1);
+      const blocked = findBlockedTerm(text, null);
+      const mediaKind = p.media_type === "video" ? "Video" : (p.media_url ? "Image" : "Text Only");
+      return { words, real, fake, votes, realPct, fires, shares, views, engagementPct, blocked, mediaKind };
+    }
     function switchTab(nextTab) {
       if (!nextTab || nextTab === state.tab) return;
       previousTab = state.tab;
       state.tab = nextTab;
+      editingPostId = null;
       render();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -234,6 +262,7 @@
       const target = previousTab && previousTab !== state.tab ? previousTab : "achievements";
       state.tab = target;
       previousTab = "achievements";
+      editingPostId = null;
       render();
     }
     function normalizeModText(s) {
@@ -457,6 +486,76 @@
         }
       } else statusMessage = "Already shared.";
       saveState(); render();
+    }
+
+    async function savePostEdit(e, id) {
+      e.preventDefault();
+      if (!currentUser || postBusyId) return;
+      const post = state.posts.find((p) => String(p.id) === String(id));
+      if (!post || !isPostOwner(post)) { statusMessage = "You can only edit your own posts."; render(); return; }
+      const f = e.target.elements;
+      const nextBody = String(f.body.value || "").trim();
+      const nextCategory = String(f.category.value || "mindset").toLowerCase();
+      const nextStatus = String(f.status.value || "VERIFIED PROOF").trim();
+      const blocked = findBlockedTerm(nextBody, null);
+      if (blocked) { statusMessage = `Blocked: "${blocked}" is not allowed.`; render(); return; }
+      if (!nextBody) { statusMessage = "Post text cannot be empty."; render(); return; }
+
+      postBusyId = String(id);
+      render();
+      try {
+        if (sb) {
+          const payload = { body: nextBody, category: nextCategory, status: nextStatus };
+          let res = await sb.from("posts").update(payload).eq("id", id).eq("author_id", currentUser.id);
+          if (res.error) {
+            res = await sb.from("posts").update({ body: nextBody, category: nextCategory }).eq("id", id).eq("author_id", currentUser.id);
+            if (res.error) throw res.error;
+          }
+        }
+        post.text = nextBody;
+        post.category = nextCategory;
+        post.status = nextStatus;
+        editingPostId = null;
+        saveState();
+        statusMessage = "Post updated.";
+      } catch (err) {
+        statusMessage = "Update failed: " + (err?.message || "check RLS policy");
+      } finally {
+        postBusyId = null;
+        render();
+      }
+    }
+
+    async function deletePostItem(id) {
+      if (!currentUser || postBusyId) return;
+      const post = state.posts.find((p) => String(p.id) === String(id));
+      if (!post || !isPostOwner(post)) { statusMessage = "You can only delete your own posts."; render(); return; }
+      if (!confirm("Delete this post/video permanently?")) return;
+
+      postBusyId = String(id);
+      render();
+      try {
+        if (sb) {
+          const { error } = await sb.from("posts").delete().eq("id", id).eq("author_id", currentUser.id);
+          if (error) throw error;
+          if (post.media_url && post.media_url.includes("/storage/v1/object/public/alpha-media/")) {
+            const relPath = post.media_url.split("/storage/v1/object/public/alpha-media/")[1]?.split("?")[0];
+            if (relPath) await sb.storage.from("alpha-media").remove([relPath]).catch(() => {});
+          }
+        }
+        state.posts = state.posts.filter((p) => String(p.id) !== String(id));
+        if (editingPostId === String(id)) editingPostId = null;
+        if (inspectedPostId === String(id)) inspectedPostId = null;
+        saveState();
+        await loadProfileStats();
+        statusMessage = "Post deleted.";
+      } catch (err) {
+        statusMessage = "Delete failed: " + (err?.message || "check RLS policy");
+      } finally {
+        postBusyId = null;
+        render();
+        renderModal();
+      }
     }
 
     async function createPost(e) {
@@ -687,8 +786,16 @@
       await loadLiveSessions(); saveState(); render();
     }
 
+    function openPostInspector(postId) {
+      notifModalOpen = false;
+      activeUserProfile = null;
+      inspectedPostId = String(postId);
+      renderModal();
+    }
+
     async function openUserProfileModal(uid, fallbackName = "Member", postId = null) {
       notifModalOpen = false;
+      inspectedPostId = null;
       const targetPost = postId ? state.posts.find((p) => String(p.id) === String(postId)) : null;
       const resolvedUid = uid || targetPost?.author_id || "";
       const resolvedName = fallbackName || targetPost?.author || "Member";
@@ -731,8 +838,8 @@
       const u = String(m?.username || "").trim();
       return (u && !u.includes("@")) ? u : fallback;
     }
-    function openNotificationsModal() { notifModalOpen = true; activeUserProfile = null; renderModal(); loadNotifications(); }
-    function closeModal() { notifModalOpen = false; activeUserProfile = null; renderModal(); }
+    function openNotificationsModal() { notifModalOpen = true; activeUserProfile = null; inspectedPostId = null; renderModal(); loadNotifications(); }
+    function closeModal() { notifModalOpen = false; activeUserProfile = null; inspectedPostId = null; renderModal(); }
     async function markAllNotificationsRead() {
       if (!sb || !currentUser) return;
       await sb.from("notifications").update({ is_read: true }).eq("user_id", currentUser.id).eq("is_read", false);
@@ -741,6 +848,29 @@
     function renderModal() {
       const root = document.getElementById("modalRoot");
       if (!root) return;
+      if (inspectedPostId) {
+        const p = state.posts.find((x) => String(x.id) === String(inspectedPostId));
+        if (p) {
+          const a = analyzePost(p);
+          const owner = isPostOwner(p);
+          root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-card stack">
+            <div class="row"><h3 style="margin:0;">Post / Video Analysis</h3><button type="button" class="sm" onclick="closeModal()">← Back</button></div>
+            <div class="muted">${esc(p.author)} • ${esc(p.category)} • ${esc(p.when)}</div>
+            ${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}
+            <p class="post-text">${esc(p.text)}</p>
+            <div class="analytics-grid">
+              <div class="analytics-box"><strong>${a.mediaKind}</strong><span>Media Type</span></div>
+              <div class="analytics-box"><strong>${a.words}</strong><span>Words</span></div>
+              <div class="analytics-box"><strong>${a.engagementPct}%</strong><span>Engagement</span></div>
+              <div class="analytics-box"><strong>${a.realPct}% Real</strong><span>${a.real} Real / ${a.fake} Fake</span></div>
+              <div class="analytics-box"><strong>🔥 ${a.fires}</strong><span>Likes</span></div>
+              <div class="analytics-box"><strong>${a.blocked ? "Flagged: " + esc(a.blocked) : "Clean ✓"}</strong><span>Moderation</span></div>
+            </div>
+            ${owner ? `<div class="actions" style="margin:0;"><button type="button" class="sm primary" onclick="closeModal(); switchTab('profile'); editingPostId='${esc(p.id)}'; render();">Edit in Profile</button><button type="button" class="sm danger" onclick="deletePostItem('${esc(p.id)}')">Delete</button></div>` : ""}
+          </div></div>`;
+          return;
+        }
+      }
       if (activeUserProfile) {
         const u = activeUserProfile, isOwn = Boolean(currentUser && u.id && String(u.id) === String(currentUser.id)), isF = followingIds.has(u.id);
         root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-card stack">
@@ -755,8 +885,8 @@
             <div class="profile-stat"><strong>${u.postsCount ?? 0}</strong><span>Proofs</span></div>
             <div class="profile-stat"><strong>🔥 ${u.totalFires ?? 0}</strong><span>✓ ${u.totalReal ?? 0} Real</span></div>
           </div>
-          ${currentUser && u.id ? `<div class="actions">${isOwn ? `<button type="button" class="sm primary" onclick="closeModal(); switchTab('profile');">Edit My Profile</button>` : `<button type="button" class="sm ${isF ? "following" : "primary"}" onclick="toggleFollow('${esc(u.id)}').then(() => openUserProfileModal('${esc(u.id)}', '${esc(u.username)}'))">${isF ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="closeModal(); selectedDmUserId='${esc(u.id)}'; chatMode='private'; switchTab('chat'); loadPrivateMessages().then(render);">✉ DM</button>`}</div>` : ""}
-          ${(u.posts || []).length ? `<div class="stack"><div class="muted" style="font-weight:700;">Recent Proofs</div>${u.posts.map((p) => `<div class="mini-post"><div class="row"><span class="badge verified">${esc(p.category)}</span><span class="muted">🔥 ${p.fires} • ✓ ${p.real}</span></div><div style="margin-top:6px;">${esc(p.text)}</div></div>`).join("")}</div>` : ""}
+          ${currentUser && u.id ? `<div class="actions">${isOwn ? `<button type="button" class="sm primary" onclick="closeModal(); switchTab('profile');">Manage My Profile</button>` : `<button type="button" class="sm ${isF ? "following" : "primary"}" onclick="toggleFollow('${esc(u.id)}').then(() => openUserProfileModal('${esc(u.id)}', '${esc(u.username)}'))">${isF ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="closeModal(); selectedDmUserId='${esc(u.id)}'; chatMode='private'; switchTab('chat'); loadPrivateMessages().then(render);">✉ DM</button>`}</div>` : ""}
+          ${(u.posts || []).length ? `<div class="stack"><div class="muted" style="font-weight:700;">Recent Proofs</div>${u.posts.map((p) => `<div class="mini-post"><div class="row"><span class="badge verified">${esc(p.category)}</span><span class="muted">🔥 ${p.fires} • ✓ ${p.real}</span></div><div style="margin-top:6px;">${esc(p.text)}</div><button type="button" class="sm" onclick="openPostInspector('${esc(p.id)}')">Analyze</button></div>`).join("")}</div>` : ""}
         </div></div>`;
         return;
       }
@@ -765,6 +895,73 @@
         return;
       }
       root.innerHTML = "";
+    }
+
+    function renderProfilePostsManager(myPosts) {
+      const videosCount = myPosts.filter((p) => p.media_type === "video").length;
+      const imagesCount = myPosts.filter((p) => p.media_url && p.media_type !== "video").length;
+      const filtered = myPosts.filter((p) => {
+        if (profileFilter === "videos") return p.media_type === "video";
+        if (profileFilter === "images") return p.media_url && p.media_type !== "video";
+        return true;
+      });
+
+      const itemsHtml = filtered.length ? filtered.map((p) => {
+        const a = analyzePost(p);
+        const busy = postBusyId === String(p.id);
+        const isEditing = editingPostId === String(p.id);
+        return `<div class="mini-post">
+          <div class="row">
+            <div class="actions" style="margin:0;">
+              <span class="badge verified">${esc(a.mediaKind)}</span>
+              <span class="badge">${esc(p.category)}</span>
+            </div>
+            <span class="muted">${esc(p.when)} • 🔥 ${a.fires} • ${a.realPct}% Real</span>
+          </div>
+          ${p.media_url ? (p.media_type === "video"
+            ? `<div class="media-box sm"><video src="${esc(p.media_url)}" controls playsinline preload="metadata"></video></div>`
+            : `<div class="media-box sm"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}
+          ${isEditing ? `
+            <form class="stack" onsubmit="savePostEdit(event, '${esc(p.id)}')">
+              <textarea name="body" rows="3" required>${esc(p.text)}</textarea>
+              <div class="row">
+                <select name="category" style="flex:1;">
+                  ${["motivation","discipline","economy","philosophy","health","gym","finance","mindset"].map((c) => `<option value="${c}" ${p.category === c ? "selected" : ""}>${c}</option>`).join("")}
+                </select>
+                <input name="status" value="${esc(p.status || "VERIFIED PROOF")}" style="flex:1;" />
+              </div>
+              <div class="actions" style="margin:0;">
+                <button type="submit" class="sm primary" ${busy ? "disabled" : ""}>${busy ? "Saving..." : "Save Changes"}</button>
+                <button type="button" class="sm" onclick="editingPostId=null;render();">Cancel</button>
+              </div>
+            </form>
+          ` : `
+            <div>${esc(p.text)}</div>
+            <div class="analytics-grid">
+              <div class="analytics-box"><strong>${a.words}</strong><span>Words</span></div>
+              <div class="analytics-box"><strong>${a.engagementPct}%</strong><span>Engagement</span></div>
+              <div class="analytics-box"><strong>${a.blocked ? "Flagged" : "Clean ✓"}</strong><span>Check</span></div>
+            </div>
+            <div class="actions" style="margin:0;">
+              <button type="button" class="sm" onclick="openPostInspector('${esc(p.id)}')">Analyze</button>
+              <button type="button" class="sm primary" onclick="editingPostId='${esc(p.id)}';render();">Edit</button>
+              <button type="button" class="sm danger" ${busy ? "disabled" : ""} onclick="deletePostItem('${esc(p.id)}')">${busy ? "Deleting..." : "Delete"}</button>
+            </div>
+          `}
+        </div>`;
+      }).join("") : `<div class="muted">No items in this filter.</div>`;
+
+      return `<div class="card stack">
+        <div class="row">
+          <h3 style="margin:0;">My Videos & Proofs (${myPosts.length})</h3>
+          <div class="actions" style="margin:0;">
+            <button type="button" class="sm ${profileFilter === "all" ? "primary" : ""}" onclick="profileFilter='all';render();">All (${myPosts.length})</button>
+            <button type="button" class="sm ${profileFilter === "videos" ? "primary" : ""}" onclick="profileFilter='videos';render();">Videos (${videosCount})</button>
+            <button type="button" class="sm ${profileFilter === "images" ? "primary" : ""}" onclick="profileFilter='images';render();">Photos (${imagesCount})</button>
+          </div>
+        </div>
+        ${itemsHtml}
+      </div>`;
     }
 
     function render() {
@@ -848,9 +1045,9 @@
         const stamp = currentProfile?.updated_at ? new Date(currentProfile.updated_at).getTime() : (cachedProf.updated_at ? new Date(cachedProf.updated_at).getTime() : Date.now());
         const myAvatar = rawAvatar ? withCacheBust(rawAvatar, stamp) : getAvatarUrl(currentUser.id, "");
         const bioVal = (currentProfile?.bio !== undefined && currentProfile?.bio !== null) ? currentProfile.bio : (cachedProf.bio || "");
-        const myPosts = state.posts.filter((p) => String(p.author_id) === String(currentUser.id));
+        const myPosts = state.posts.filter((p) => isPostOwner(p));
         app.innerHTML = auth + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">My Profile</span></div><div class="card stack">
-          <div class="row"><div class="user-row">${renderAvatar(handle, myAvatar, "lg")}<div><h3 class="profile-name">${esc(handle)}</h3><span class="pill gold">${Number(state.ap || 0).toLocaleString()} AP</span></div></div></div>
+          <div class="row"><div class="user-row">${renderAvatar(handle, myAvatar, "lg")}<div><h3 class="profile-name">${esc(handle)}</h3><span class="pill gold">${Number(state.ap || 0).toLocaleString()} AP</span></div></div><button type="button" class="sm primary" onclick="switchTab('post')">+ New Video / Proof</button></div>
           <div class="profile-stats-grid">
             <div class="profile-stat"><strong>${profileStats.followers}</strong><span>Followers</span></div>
             <div class="profile-stat"><strong>${profileStats.following}</strong><span>Following</span></div>
@@ -867,7 +1064,7 @@
             <input name="avatarUrl" type="url" value="${esc(rawAvatar)}" placeholder="https://..." />
             <button type="submit" class="primary" ${isUpdatingAvatar ? "disabled" : ""}>${isUpdatingAvatar ? "Saving..." : "Save Profile"}</button>
           </form>
-        </div>`;
+        </div>` + renderProfilePostsManager(myPosts);
         bindLiveVideoStream(); renderModal(); return;
       }
 
@@ -879,7 +1076,8 @@
         const match = !terms.length || terms.every((t) => hay.includes(t));
         const hiddenStyle = match ? "" : ` style="display:none;"`;
         const key = String(p.id), liked = likedPostIds.has(key), myVote = voteMap.get(key), shared = sharedPostIds.has(key);
-        return `<article class="card" data-search="${esc(hay)}"${hiddenStyle}><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}', '${esc(p.id)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when)}</div></div></div><span class="badge verified">${esc(p.status)}</span></div><p class="post-text">${esc(p.text)}</p>${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}<div class="muted">Category: ${esc(p.category)} • ${p.views} views • ${p.shares} shares</div><div class="actions"><button type="button" class="sm ${liked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${p.fires}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${p.real})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${p.fake})</button><button type="button" class="sm ${shared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${p.shares})</button></div></article>`;
+        const ownerControls = isPostOwner(p) ? `<button type="button" class="sm" onclick="openPostInspector('${esc(p.id)}')">Analyze</button><button type="button" class="sm danger" onclick="deletePostItem('${esc(p.id)}')">Delete</button>` : "";
+        return `<article class="card" data-search="${esc(hay)}"${hiddenStyle}><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}', '${esc(p.id)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when)}</div></div></div><span class="badge verified">${esc(p.status)}</span></div><p class="post-text">${esc(p.text)}</p>${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}<div class="muted">Category: ${esc(p.category)} • ${p.views} views • ${p.shares} shares</div><div class="actions"><button type="button" class="sm ${liked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${p.fires}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${p.real})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${p.fake})</button><button type="button" class="sm ${shared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${p.shares})</button>${ownerControls}</div></article>`;
       }).join("") : `<div class="card"><div class="muted">No safe posts to display.</div></div>`;
       app.innerHTML = auth + authForm + renderSearchBar() + feedHtml;
       bindLiveVideoStream(); renderModal();
@@ -972,6 +1170,8 @@
           currentProfile = null;
           notificationsList = [];
           privateMessages = [];
+          editingPostId = null;
+          inspectedPostId = null;
           bindNotificationChannel();
           render();
           return;
