@@ -86,7 +86,6 @@
     .profile-tile { background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
     .profile-thumb { cursor: pointer; background: #07080a; height: 170px; overflow: hidden; }
     .profile-thumb img, .profile-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .profile-tile-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
     button, input, select, textarea { font: inherit; color: var(--text); }
     button { cursor: pointer; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); padding: 9px 13px; font-weight: 600; touch-action: manipulation; }
@@ -111,6 +110,38 @@
     .analytics-box { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 13px; }
     .modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.86); display: flex; align-items: center; justify-content: center; padding: 14px; }
     .modal-card { width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+
+    .live-studio {
+      position: relative; border-radius: 16px; overflow: hidden;
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      background: radial-gradient(circle at top, rgba(212, 175, 55, 0.16), #07080a 68%);
+      min-height: 290px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .live-studio video { width: 100%; height: 320px; object-fit: cover; display: block; background: #07080a; }
+    .live-fallback-stage {
+      height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; padding: 20px; text-align: center;
+    }
+    .live-hud-top, .live-hud-bottom {
+      position: absolute; left: 12px; right: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 3;
+    }
+    .live-hud-top { top: 12px; pointer-events: none; }
+    .live-hud-bottom { bottom: 12px; flex-wrap: wrap; }
+    .live-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text);
+    }
+    .live-chip.on { background: rgba(220, 38, 38, 0.92); border-color: rgba(254, 202, 202, 0.45); color: #fff; }
+    .live-dot { width: 8px; height: 8px; border-radius: 999px; background: #fff; animation: live-pulse 1.2s ease-in-out infinite; }
+    @keyframes live-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
+    .live-room-card {
+      background: linear-gradient(180deg, rgba(212, 175, 55, 0.08), var(--panel-2) 48%);
+      border: 1px solid rgba(212, 175, 55, 0.24); border-radius: 14px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+
     @media (max-width: 600px) { .auth-grid { grid-template-columns: 1fr; } .media-grid { grid-template-columns: 1fr; } }
     nav.bottom-nav {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
@@ -190,10 +221,17 @@
     let membersList = [];
     let avatarMap = loadAvatarCache();
     let likedPostIds = new Set();
-    let voteMap = new Map(); // postId -> 'real' | 'fake'
+    let voteMap = new Map();
     let sharedPostIds = new Set();
     let liveSessions = [];
     let activeLiveStream = null;
+    let livePresenceChannel = null;
+    let watchingLiveSession = null;
+    let livePresenceCounts = {};
+    let likedLiveIds = new Set();
+    let liveFacingMode = "user";
+    let liveCamEnabled = true;
+    let liveMicEnabled = true;
     let doneTasks = loadDoneTasks();
     let selectedDmUserId = "";
     let privateMessages = [];
@@ -314,6 +352,29 @@
           <div><strong>↗ Shares:</strong> ${m.shares}</div>
         </div>
       `;
+    }
+
+    async function loadNotifications() {
+      if (!sb || !currentUser) { notificationsList = []; renderHeader(); return; }
+      try {
+        const { data } = await sb.from("notifications").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(40);
+        notificationsList = Array.isArray(data) ? data : [];
+      } catch (e) {}
+      renderHeader();
+    }
+    async function markAllNotificationsRead() {
+      if (!sb || !currentUser) return;
+      try {
+        await sb.from("notifications").update({ is_read: true }).eq("user_id", currentUser.id).eq("is_read", false);
+        notificationsList = notificationsList.map((n) => ({ ...n, is_read: true }));
+        renderHeader(); renderPostModal();
+      } catch (e) {}
+    }
+    async function requestPhoneNotifications() {
+      if (!("Notification" in window)) { statusMessage = "Add to Home Screen for PWA alerts."; renderPreserveScroll(render); return; }
+      const perm = await Notification.requestPermission();
+      statusMessage = perm === "granted" ? "Phone alerts enabled." : "Permission not granted.";
+      renderPreserveScroll(render);
     }
 
     async function openUserProfileModal(userId, fallbackName = "Member") {
@@ -499,38 +560,122 @@
     }
     function clearSearchInput() { searchQuery = ""; clearTimeout(searchDebounceTimer); renderPreserveScroll(render); }
 
+    async function loadLiveLikes() {
+      if (!sb || !currentUser) { likedLiveIds = new Set(); return; }
+      try {
+        const { data } = await sb.from("live_likes").select("session_id").eq("user_id", currentUser.id);
+        likedLiveIds = new Set((data || []).map((r) => String(r.session_id)));
+      } catch (e) {}
+    }
+
+    function leaveLivePresence() {
+      if (livePresenceChannel && sb) {
+        try { sb.removeChannel(livePresenceChannel); } catch (e) {}
+        livePresenceChannel = null;
+      }
+    }
+
+    function joinLivePresence(sessionId) {
+      leaveLivePresence();
+      if (!sb || !sessionId) return;
+      const key = currentUser?.id || ("guest-" + Math.random().toString(36).slice(2, 8));
+      const ch = sb.channel(`alpha-live-room-${sessionId}`, { config: { presence: { key } } });
+      const syncCount = () => {
+        const count = Object.keys(ch.presenceState()).length;
+        livePresenceCounts[String(sessionId)] = Math.max(1, count);
+        renderPreserveScroll(render);
+      };
+      ch.on("presence", { event: "sync" }, syncCount)
+        .on("presence", { event: "join" }, syncCount)
+        .on("presence", { event: "leave" }, syncCount)
+        .subscribe(async (status) => {
+          if (status === "SUBSCRIBED") {
+            await ch.track({ user_id: currentUser?.id || null, name: currentProfile?.username || "Viewer", joined_at: Date.now() });
+            syncCount();
+          }
+        });
+      livePresenceChannel = ch;
+    }
+
+    async function attachCameraStream(facing = "user") {
+      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => t.stop()); activeLiveStream = null; }
+      if (!navigator.mediaDevices?.getUserMedia) return false;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: true });
+        activeLiveStream = stream; liveCamEnabled = true; liveMicEnabled = true;
+        setTimeout(() => { const v = document.getElementById("myLiveVideo"); if (v) v.srcObject = stream; }, 60);
+        return true;
+      } catch (err) { return false; }
+    }
+
     async function startLiveSession(e) {
       e.preventDefault();
       if (!sb || !currentUser) { statusMessage = "Sign in to go live."; authOpen = true; render(); return; }
       const title = e.target.elements.title.value.trim();
       const category = e.target.elements.category.value;
       if (!title) return;
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        activeLiveStream = stream;
-        setTimeout(() => {
-          const v = document.getElementById("myLiveVideo");
-          if (v) v.srcObject = stream;
-        }, 80);
-      } catch (err) {
-        statusMessage = "Camera permission optional; live room started.";
-      }
+      const camOk = await attachCameraStream(liveFacingMode);
+      statusMessage = camOk ? "Live camera active." : "Live started in Studio Audio mode.";
       const hostName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
-      await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1 });
+      const { data, error } = await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1, likes_count: 0 }).select("*").single();
+      await loadLiveSessions();
+      if (!error && data) { watchingLiveSession = data; joinLivePresence(data.id); }
+      render();
+    }
+
+    async function flipLiveCamera() {
+      liveFacingMode = liveFacingMode === "user" ? "environment" : "user";
+      await attachCameraStream(liveFacingMode);
+      renderPreserveScroll(render);
+    }
+
+    function toggleLiveTrack(kind) {
+      if (!activeLiveStream) return;
+      if (kind === "cam") { liveCamEnabled = !liveCamEnabled; activeLiveStream.getVideoTracks().forEach((t) => { t.enabled = liveCamEnabled; }); }
+      else { liveMicEnabled = !liveMicEnabled; activeLiveStream.getAudioTracks().forEach((t) => { t.enabled = liveMicEnabled; }); }
+      renderPreserveScroll(render);
+    }
+
+    async function stopLiveSession(sessionId) {
+      leaveLivePresence();
+      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => t.stop()); activeLiveStream = null; }
+      if (watchingLiveSession && String(watchingLiveSession.id) === String(sessionId)) watchingLiveSession = null;
+      if (sb && sessionId) await sb.from("live_sessions").update({ is_live: false }).eq("id", sessionId).eq("host_id", currentUser.id);
       await loadLiveSessions();
       render();
     }
 
-    async function stopLiveSession(sessionId) {
-      if (activeLiveStream) {
-        activeLiveStream.getTracks().forEach((t) => t.stop());
-        activeLiveStream = null;
-      }
-      if (sb && sessionId) {
-        await sb.from("live_sessions").update({ is_live: false }).eq("id", sessionId).eq("host_id", currentUser.id);
-      }
-      await loadLiveSessions();
+    async function watchLiveRoom(sessionId) {
+      const target = liveSessions.find((s) => String(s.id) === String(sessionId));
+      if (!target) return;
+      watchingLiveSession = target;
+      joinLivePresence(target.id);
       render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function leaveWatchedLiveRoom() {
+      leaveLivePresence();
+      watchingLiveSession = null;
+      renderPreserveScroll(render);
+    }
+
+    async function toggleLiveLike(sessionId) {
+      if (!sb || !currentUser) { statusMessage = "Sign in to like a live."; renderPreserveScroll(render); return; }
+      const s = liveSessions.find((x) => String(x.id) === String(sessionId));
+      if (!s) return;
+      const key = String(sessionId);
+      const already = likedLiveIds.has(key);
+      const nextLikes = already ? Math.max(0, Number(s.likes_count || 0) - 1) : Number(s.likes_count || 0) + 1;
+      const { error } = already
+        ? await sb.from("live_likes").delete().eq("session_id", sessionId).eq("user_id", currentUser.id)
+        : await sb.from("live_likes").insert({ session_id: sessionId, user_id: currentUser.id });
+      if (error) return;
+      if (already) likedLiveIds.delete(key); else likedLiveIds.add(key);
+      s.likes_count = nextLikes;
+      if (watchingLiveSession && String(watchingLiveSession.id) === key) watchingLiveSession.likes_count = nextLikes;
+      await sb.from("live_sessions").update({ likes_count: nextLikes }).eq("id", sessionId);
+      renderPreserveScroll(render);
     }
 
     async function loadLiveSessions() {
@@ -542,15 +687,9 @@
     }
 
     function toggleTask(taskId, apReward) {
-      if (doneTasks.has(taskId)) {
-        doneTasks.delete(taskId);
-        state.ap = Math.max(0, Number(state.ap || 0) - apReward);
-      } else {
-        doneTasks.add(taskId);
-        state.ap = Number(state.ap || 0) + apReward;
-      }
-      saveDoneTasks();
-      saveState();
+      if (doneTasks.has(taskId)) { doneTasks.delete(taskId); state.ap = Math.max(0, Number(state.ap || 0) - apReward); }
+      else { doneTasks.add(taskId); state.ap = Number(state.ap || 0) + apReward; }
+      saveDoneTasks(); saveState();
       if (sb && currentUser) {
         const nextAp = Number(state.ap || 0);
         currentProfile = { ...(currentProfile || {}), ap: nextAp };
@@ -638,9 +777,55 @@
         `;
       } else if (state.tab === "live") {
         const myLive = liveSessions.find((s) => currentUser && s.host_id === currentUser.id);
+        const stageSession = watchingLiveSession || myLive || null;
+        const stageViewers = stageSession ? (livePresenceCounts[String(stageSession.id)] ?? Number(stageSession.viewers_count || 1)) : 0;
+        const stageLiked = stageSession ? likedLiveIds.has(String(stageSession.id)) : false;
+        const isMyStage = Boolean(stageSession && currentUser && stageSession.host_id === currentUser.id);
+
         content += `
+          ${stageSession ? `
+            <div class="card stack">
+              <div class="live-studio">
+                <div class="live-hud-top">
+                  <span class="live-chip on"><span class="live-dot"></span> LIVE</span>
+                  <div class="actions" style="margin:0;">
+                    <span class="live-chip">👁 ${stageViewers} watching</span>
+                    <span class="live-chip">🔥 ${Number(stageSession.likes_count || 0)}</span>
+                  </div>
+                </div>
+                ${isMyStage && activeLiveStream
+                  ? `<video id="myLiveVideo" autoplay muted playsinline></video>`
+                  : `
+                    <div class="live-fallback-stage">
+                      ${renderAvatar(stageSession.host_name, getAvatarUrl(stageSession.host_id), "lg")}
+                      <div style="font-size:18px;font-weight:800;">${esc(stageSession.host_name)}</div>
+                      <div class="muted">${esc(stageSession.title)} • ${esc(stageSession.category)}</div>
+                      <span class="badge live">${isMyStage ? "STUDIO AUDIO MODE" : "CONNECTED TO ROOM"}</span>
+                    </div>
+                  `
+                }
+                <div class="live-hud-bottom">
+                  <div class="actions" style="margin:0;">
+                    <button type="button" class="sm ${stageLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(stageSession.id)}')">🔥 Like (${Number(stageSession.likes_count || 0)})</button>
+                    ${isMyStage && activeLiveStream ? `
+                      <button type="button" class="sm" onclick="toggleLiveTrack('cam')">${liveCamEnabled ? "Cam On" : "Cam Off"}</button>
+                      <button type="button" class="sm" onclick="toggleLiveTrack('mic')">${liveMicEnabled ? "Mic On" : "Mic Off"}</button>
+                      <button type="button" class="sm" onclick="flipLiveCamera()">Flip</button>
+                    ` : ""}
+                  </div>
+                  <div class="actions" style="margin:0;">
+                    ${isMyStage
+                      ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(stageSession.id)}')">End Live</button>`
+                      : `<button type="button" class="sm" onclick="leaveWatchedLiveRoom()">Leave</button>`
+                    }
+                  </div>
+                </div>
+              </div>
+            </div>
+          ` : ""}
+
           <form class="card stack" onsubmit="startLiveSession(event)">
-            <div class="row"><h3 style="margin:0;">Go Live</h3><span class="badge live">${liveSessions.length} LIVE</span></div>
+            <div class="row"><h3 style="margin:0;">ALPHA Live Studio</h3><span class="badge live">${liveSessions.length} ACTIVE</span></div>
             <input name="title" placeholder="Live topic (e.g. Late night discipline check-in)" required />
             <select name="category">
               <option value="Discipline">Discipline</option>
@@ -649,27 +834,32 @@
               <option value="Philosophy">Philosophy</option>
               <option value="Health">Health</option>
             </select>
-            <div class="actions" style="margin:0;">
-              <button type="submit" class="primary">Start Live</button>
-              ${myLive ? `<button type="button" class="danger" onclick="stopLiveSession('${esc(myLive.id)}')">End My Live</button>` : ""}
-            </div>
-            ${activeLiveStream ? `<div class="media-box"><video id="myLiveVideo" autoplay muted playsinline></video></div>` : ""}
+            <button type="submit" class="primary">Go Live</button>
           </form>
+
           <div class="card stack">
             <h4 style="margin:0;">Active Live Rooms</h4>
-            ${liveSessions.length ? liveSessions.map((s) => `
-              <div class="card" style="margin:0;background:var(--panel-2);">
-                <div class="row">
-                  <div class="user-trigger" onclick="openUserProfileModal('${esc(s.host_id)}', '${esc(s.host_name)}')"><strong>${esc(s.host_name)}</strong> <span class="muted">• ${esc(s.category)}</span></div>
-                  <span class="badge live">LIVE</span>
+            ${liveSessions.length ? liveSessions.map((s) => {
+              const vCount = livePresenceCounts[String(s.id)] ?? Number(s.viewers_count || 1);
+              const isLiked = likedLiveIds.has(String(s.id));
+              return `
+                <div class="live-room-card">
+                  <div class="row">
+                    <div class="user-row user-trigger" onclick="openUserProfileModal('${esc(s.host_id)}', '${esc(s.host_name)}')">
+                      ${renderAvatar(s.host_name, getAvatarUrl(s.host_id))}
+                      <div><strong>${esc(s.host_name)}</strong><div class="muted">${esc(s.category)} • 👁 ${vCount} live</div></div>
+                    </div>
+                    <span class="badge live">LIVE</span>
+                  </div>
+                  <div style="font-size:15px;font-weight:600;">${esc(s.title)}</div>
+                  <div class="actions" style="margin:0;">
+                    <button type="button" class="sm primary" onclick="watchLiveRoom('${esc(s.id)}')">Watch Live</button>
+                    <button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(s.id)}')">🔥 ${Number(s.likes_count || 0)}</button>
+                    <button type="button" class="sm" onclick="openPrivateChatWith('${esc(s.host_id)}')">✉ DM Host</button>
+                  </div>
                 </div>
-                <p class="post-text" style="margin:8px 0;">${esc(s.title)}</p>
-                <div class="actions" style="margin:0;">
-                  <button type="button" class="sm primary" onclick="statusMessage='Joined ${esc(s.host_name)} live room.'; renderPreserveScroll(render);">Watch Live</button>
-                  <button type="button" class="sm" onclick="openPrivateChatWith('${esc(s.host_id)}')">✉ DM Host</button>
-                </div>
-              </div>
-            `).join("") : `<div class="muted">No active live rooms right now.</div>`}
+              `;
+            }).join("") : `<div class="muted">No active live rooms right now.</div>`}
           </div>
         `;
       } else if (state.tab === "chat") {
@@ -760,16 +950,18 @@
     }
 
     async function loadInteractions() {
-      if (!sb || !currentUser) { likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); return; }
+      if (!sb || !currentUser) { likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); likedLiveIds = new Set(); return; }
       try {
-        const [{ data: likes }, { data: votes }, { data: shares }] = await Promise.all([
+        const [{ data: likes }, { data: votes }, { data: shares }, { data: lLikes }] = await Promise.all([
           sb.from("post_likes").select("post_id").eq("user_id", currentUser.id),
           sb.from("post_votes").select("post_id, vote_type").eq("user_id", currentUser.id),
-          sb.from("post_shares").select("post_id").eq("user_id", currentUser.id)
+          sb.from("post_shares").select("post_id").eq("user_id", currentUser.id),
+          sb.from("live_likes").select("session_id").eq("user_id", currentUser.id)
         ]);
         likedPostIds = new Set((likes || []).map((r) => String(r.post_id)));
         voteMap = new Map((votes || []).map((r) => [String(r.post_id), r.vote_type]));
         sharedPostIds = new Set((shares || []).map((r) => String(r.post_id)));
+        likedLiveIds = new Set((lLikes || []).map((r) => String(r.session_id)));
       } catch (e) {}
     }
 
@@ -790,7 +982,6 @@
       if (!post) return;
       if (!sb || !currentUser) { statusMessage = "Sign in to react."; renderPreserveScroll(render); return; }
       const key = String(id);
-
       if (field === "fires") {
         const already = likedPostIds.has(key);
         const nextFires = already ? Math.max(0, Number(post.fires || 0) - 1) : Number(post.fires || 0) + 1;
@@ -803,7 +994,6 @@
         await sb.from("posts").update({ fires: nextFires }).eq("id", id);
         saveState(); renderPreserveScroll(render); return;
       }
-
       if (field === "real" || field === "fake") {
         const currentVote = voteMap.get(key);
         if (currentVote === field) {
@@ -826,7 +1016,6 @@
       const shareUrl = `${window.location.origin}${window.location.pathname}?post=${encodeURIComponent(id)}`;
       if (navigator.share) { try { await navigator.share({ title: "Alpha Proof", text: post.text, url: shareUrl }); } catch (e) {} }
       else if (navigator.clipboard?.writeText) { try { await navigator.clipboard.writeText(shareUrl); } catch (e) {} }
-
       const key = String(id);
       if (!sb || !currentUser) { statusMessage = "Link copied (sign in to count share)."; renderPreserveScroll(render); return; }
       if (!sharedPostIds.has(key)) {
@@ -896,7 +1085,16 @@
       } catch (err) { statusMessage = err.message || "Auth error."; }
       renderPreserveScroll(render);
     }
-    async function signOutAlpha() { if (!sb) return; await sb.auth.signOut(); await hydrateUserSession(null); statusMessage = "Signed out."; render(); }
+    async function signOutAlpha() {
+      leaveLivePresence();
+      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => t.stop()); activeLiveStream = null; }
+      watchingLiveSession = null;
+      if (!sb) return;
+      await sb.auth.signOut();
+      await hydrateUserSession(null);
+      statusMessage = "Signed out.";
+      render();
+    }
     async function uploadMediaAlpha(file) {
       const ext = (file.name.split(".").pop() || "bin").toLowerCase(); const path = `${currentUser.id}/${Date.now()}.${ext}`;
       const { error } = await sb.storage.from("alpha-media").upload(path, file, { cacheControl: "3600", upsert: false });
@@ -939,7 +1137,7 @@
           const { data } = await sb.auth.getSession();
           const sessionUser = data?.session?.user || null;
           if ((sessionUser?.id || null) !== (currentUser?.id || null) || !currentProfile) await hydrateUserSession(sessionUser);
-          else await Promise.all([loadMembers(), loadProfile(currentUser), loadInteractions(), loadProfileStats(), loadPrivateMessages(), loadLiveSessions()]);
+          else await Promise.all([loadMembers(), loadProfile(currentUser), loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages(), loadLiveSessions()]);
         }
         await syncFromSupabase();
         if (manual) { statusMessage = "Alpha refreshed."; renderPreserveScroll(render); }
@@ -958,6 +1156,7 @@
         .on("postgres_changes", { event: "*", schema: "public", table: "post_votes" }, () => loadInteractions().then(() => scheduleSync(400)))
         .on("postgres_changes", { event: "*", schema: "public", table: "post_shares" }, () => loadInteractions().then(() => scheduleSync(400)))
         .on("postgres_changes", { event: "*", schema: "public", table: "live_sessions" }, () => loadLiveSessions().then(() => renderPreserveScroll(render)))
+        .on("postgres_changes", { event: "*", schema: "public", table: "live_likes" }, () => loadInteractions().then(() => loadLiveSessions().then(() => renderPreserveScroll(render))))
         .subscribe();
       realtimeChannels.push(ch);
     }
@@ -982,10 +1181,11 @@
     }
     async function hydrateUserSession(user) {
       currentUser = user || null;
-      if (!currentUser) { currentProfile = null; likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); privateMessages = []; notificationsList = []; followingIds = new Set(); profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 }; return; }
+      if (!currentUser) { currentProfile = null; likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); likedLiveIds = new Set(); privateMessages = []; notificationsList = []; followingIds = new Set(); profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 }; return; }
       await loadMembers(); await loadProfile(currentUser);
-      await Promise.all([loadInteractions(), loadProfileStats(), loadPrivateMessages(), loadLiveSessions()]);
+      await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages(), loadLiveSessions()]);
     }
+    window.addEventListener("beforeunload", leaveLivePresence);
     document.querySelectorAll("#nav button").forEach((btn) => btn.addEventListener("click", () => { state.tab = btn.dataset.tab; saveState(); render(); window.scrollTo({ top: 0, behavior: "instant" }); }));
     render();
     if (sb) {
