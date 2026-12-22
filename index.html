@@ -247,7 +247,7 @@
     let livePresenceCounts = {}, likedLiveIds = new Set(), liveChatMessages = [], liveGiftAlert = "";
     let liveFacingMode = "user", liveCamEnabled = true, liveMicEnabled = true, liveFullscreen = true, cameraStatusNote = "";
     let doneTasks = loadDoneTasks(), selectedDmUserId = "", privateMessages = [], notificationsList = [];
-    let chatMode = "group", searchQuery = "", syncDebounceTimer = null, liveSyncTimer = null;
+    let chatMode = "group", searchQuery = "", syncDebounceTimer = null, liveSyncTimer = null, notifChannel = null;
     let isSyncing = false, isManualRefreshing = false, notifModalOpen = false, authOpen = false, statusMessage = "";
     let realtimeChannels = [], isPublishing = false, isUpdatingAvatar = false;
     let profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
@@ -369,6 +369,24 @@
       const perm = await Notification.requestPermission();
       statusMessage = perm === "granted" ? "Phone alerts enabled." : "Permission not granted.";
       renderPreserveScroll(render);
+    }
+
+    function bindNotificationChannel() {
+      if (notifChannel && sb) { try { sb.removeChannel(notifChannel); } catch (e) {} notifChannel = null; }
+      if (!sb || !currentUser) return;
+      notifChannel = sb.channel(`alpha-notif-${currentUser.id}`)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${currentUser.id}` }, (payload) => {
+          const item = payload.new;
+          if (item) {
+            notificationsList = [item, ...notificationsList.filter((n) => n.id !== item.id)];
+            renderHeader();
+            if (notifModalOpen) renderPostModal();
+            if ("Notification" in window && Notification.permission === "granted") {
+              try { new Notification(item.title || "ALPHA", { body: `${item.actor_name || "Member"}: ${item.body || ""}` }); } catch (e) {}
+            }
+          }
+        })
+        .subscribe();
     }
 
     async function openUserProfileModal(userId, fallbackName = "Member") {
@@ -589,7 +607,7 @@
         }).join("") : `<div class="card"><div class="muted">No posts yet.</div></div>`;
       } else if (state.tab === "post") {
         const defaultAuthor = currentProfile?.username || "Klevis Drakonel";
-        content += `<form class="card stack" onsubmit="createPost(event)"><h3 style="margin:0;">New Proof Post</h3><div class="muted">No nudity, weapons, drugs, or illegal media (max 15MB).</div><input name="author" value="${esc(defaultAuthor)}" required /><select name="category"><option value="Motivation">Motivation</option><option value="Discipline">Discipline</option><option value="Economy">Economy</option><option value="Philosophy">Philosophy</option><option value="Health">Health</option><option value="Gym">Gym</option><option value="Finance">Finance</option><option value="Mindset">Mindset</option></select><textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea><input name="media" type="file" accept="image/*,video/*" /><button class="primary" type="submit" ${isPublishing ? "disabled" : ""}>${isPublishing ? "Publishing..." : "Publish (+50 AP)"}</button></form>`;
+        content += `<form class="card stack" onsubmit="createPost(event)"><h3 style="margin:0;">New Proof Post</h3><div class="muted">No nudity, weapons, drugs, or illegal media (max 15MB).</div><input name="author" value="${esc(defaultAuthor)}" required /><select name="category"><option value="motivation">Motivation</option><option value="discipline">Discipline</option><option value="economy">Economy</option><option value="philosophy">Philosophy</option><option value="health">Health</option><option value="gym">Gym</option><option value="finance">Finance</option><option value="mindset">Mindset</option><option value="wealth">Wealth</option><option value="mastery">Mastery</option></select><textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea><input name="media" type="file" accept="image/*,video/*" /><button class="primary" type="submit" ${isPublishing ? "disabled" : ""}>${isPublishing ? "Publishing..." : "Publish (+50 AP)"}</button></form>`;
       } else if (state.tab === "live") {
         const myLive = liveSessions.find((s) => currentUser && s.host_id === currentUser.id);
         const stageSession = watchingLiveSession || myLive || null;
@@ -635,7 +653,7 @@
               </div>
             </div>
           ` : ""}
-          <form class="card stack" onsubmit="startLiveSession(event)"><div class="row"><h3 style="margin:0;">ALPHA Live Studio</h3><span class="badge live">${liveSessions.length} ACTIVE</span></div><input name="title" placeholder="Live topic (e.g. Late night discipline check-in)" required /><select name="category"><option value="Discipline">Discipline</option><option value="Motivation">Motivation</option><option value="Economy">Economy</option><option value="Philosophy">Philosophy</option><option value="Health">Health</option></select><button type="submit" class="primary">Go Live (Fullscreen)</button></form>
+          <form class="card stack" onsubmit="startLiveSession(event)"><div class="row"><h3 style="margin:0;">ALPHA Live Studio</h3><span class="badge live">${liveSessions.length} ACTIVE</span></div><input name="title" placeholder="Live topic (e.g. Late night discipline check-in)" required /><select name="category"><option value="discipline">Discipline</option><option value="motivation">Motivation</option><option value="economy">Economy</option><option value="philosophy">Philosophy</option><option value="health">Health</option></select><button type="submit" class="primary">Go Live (Fullscreen)</button></form>
           <div class="card stack"><h4 style="margin:0;">Active Live Rooms</h4>${liveSessions.length ? liveSessions.map((s) => {
             const vCount = livePresenceCounts[String(s.id)] ?? Number(s.viewers_count || 1), isLiked = likedLiveIds.has(String(s.id));
             return `<div class="live-room-card"><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(s.host_id)}', '${esc(s.host_name)}')">${renderAvatar(s.host_name, getAvatarUrl(s.host_id))}<div><strong>${esc(s.host_name)}</strong><div class="muted">${esc(s.category)} • 👁 ${vCount} live • 🎁 ${Number(s.gifts_count || 0)}</div></div></div><span class="badge live">LIVE</span></div><div style="font-size:15px;font-weight:600;">${esc(s.title)}</div><div class="actions" style="margin:0;"><button type="button" class="sm primary" onclick="watchLiveRoom('${esc(s.id)}')">Watch Fullscreen</button><button type="button" class="sm ${isLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(s.id)}')">🔥 ${Number(s.likes_count || 0)}</button><button type="button" class="sm" onclick="openPrivateChatWith('${esc(s.host_id)}')">✉ DM Host</button></div></div>`;
@@ -764,7 +782,7 @@
         if (Array.isArray(posts)) {
           const commentMap = {};
           (comments || []).forEach((c) => { commentMap[c.post_id] = commentMap[c.post_id] || []; const who = c.author_name || c.author; commentMap[c.post_id].push(who ? `${who}: ${c.body}` : c.body); });
-          state.posts = posts.map((p) => ({ id: p.id, author_id: p.author_id || null, author: p.author_name || p.author || "Alpha Member", when: p.created_at ? new Date(p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today", status: p.status || "VERIFIED PROOF", badgeClass: p.badge_class || "verified", text: p.body || p.text || "", category: p.category || "Mindset", media_url: p.media_url || "", media_type: p.media_type || "", views: p.views ?? 1, shares: p.shares ?? 0, fires: p.fires ?? p.fire_count ?? 0, real: p.real_count ?? 0, fake: p.fake_count ?? 0, comments: commentMap[p.id] || [] }));
+          state.posts = posts.map((p) => ({ id: p.id, author_id: p.author_id || null, author: p.author_name || p.author || "Alpha Member", when: p.created_at ? new Date(p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today", status: p.status || "VERIFIED PROOF", badgeClass: p.badge_class || "verified", text: p.body || p.text || "", category: p.category || "mindset", media_url: p.media_url || "", media_type: p.media_type || "", views: p.views ?? 1, shares: p.shares ?? 0, fires: p.fires ?? p.fire_count ?? 0, real: p.real_count ?? 0, fake: p.fake_count ?? 0, comments: commentMap[p.id] || [] }));
         }
         if (Array.isArray(chat) && chat.length) state.chat = chat.map((m) => ({ author: m.author_name || m.author || "Alpha Member", text: m.body || m.text || "" }));
         await loadLiveSessions(); saveState(); renderPreserveScroll(render);
@@ -801,6 +819,7 @@
       const f = e.target.elements;
       const bodyText = f.text.value.trim();
       const file = f.media?.files?.[0] || null;
+      const categoryVal = String(f.category.value || "mindset").toLowerCase();
       const blocked = findBlockedTerm(bodyText, file);
       if (blocked) {
         statusMessage = `Blocked by safety rules (term: "${blocked}"). Nudity, weapons, and drugs are not allowed.`;
@@ -816,7 +835,7 @@
           sb.from("posts").insert({
             author_id: currentUser.id,
             author_name: f.author.value.trim() || currentProfile?.username || "Klevis Drakonel",
-            category: f.category.value,
+            category: categoryVal,
             body: bodyText,
             media_url: media.url || null,
             media_type: media.type || null,
@@ -839,7 +858,19 @@
       }
     }
     async function sendChat(e) { e.preventDefault(); const val = e.target.elements.msg.value.trim(); if (!val || !sb || !currentUser) return; if (findBlockedTerm(val, null)) { statusMessage = "Message blocked by safety filter."; renderPreserveScroll(render); return; } const { error } = await sb.from("chat_messages").insert({ user_id: currentUser.id, author_name: currentProfile?.username || "Klevis Drakonel", body: val }); if (!error) { e.target.reset(); await syncFromSupabase(); } }
-    async function hydrateUserSession(user) { currentUser = user || null; if (!currentUser) { currentProfile = null; likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); likedLiveIds = new Set(); privateMessages = []; notificationsList = []; followingIds = new Set(); profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 }; return; } await loadMembers(); await loadProfile(currentUser); await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages(), loadLiveSessions()]); }
+    async function hydrateUserSession(user) {
+      currentUser = user || null;
+      if (!currentUser) {
+        bindNotificationChannel();
+        currentProfile = null; likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); likedLiveIds = new Set(); privateMessages = []; notificationsList = []; followingIds = new Set(); profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
+        renderHeader();
+        return;
+      }
+      await loadMembers();
+      await loadProfile(currentUser);
+      await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages(), loadLiveSessions()]);
+      bindNotificationChannel();
+    }
     window.addEventListener("beforeunload", () => { leaveLivePresence(); stopCameraStream(); });
     document.querySelectorAll("#nav button").forEach((btn) => btn.addEventListener("click", () => { state.tab = btn.dataset.tab; saveState(); render(); window.scrollTo({ top: 0, behavior: "instant" }); }));
     render();
@@ -851,6 +882,7 @@
         if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED" || event === "INITIAL_SESSION") {
           const nextUser = session?.user || null; const sameUser = currentUser?.id && nextUser?.id && currentUser.id === nextUser.id;
           currentUser = nextUser; if (nextUser && !sameUser) { await hydrateUserSession(nextUser); await syncFromSupabase(); }
+          else if (nextUser) { bindNotificationChannel(); await loadNotifications(); }
           renderPreserveScroll(render);
         }
       });
