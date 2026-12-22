@@ -11,7 +11,7 @@
   <style>
     :root {
       --bg: #0b0b0e; --panel: #131519; --panel-2: #191c22; --gold: #d4af37;
-      --gold-soft: rgba(212, 175, 55, 0.14); --text: #f3f4f6; --muted: #9ca3af;
+      --gold-soft: rgba(212, 175, 55, 0.16); --text: #f3f4f6; --muted: #9ca3af;
       --border: rgba(255, 255, 255, 0.1); --danger: #f87171;
     }
     * { box-sizing: border-box; }
@@ -29,7 +29,6 @@
     .pill.gold { color: var(--gold); border-color: rgba(212, 175, 55, 0.4); background: var(--gold-soft); }
     .pill.ok { color: #86efac; border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.12); }
     main { max-width: 760px; margin: 0 auto; padding: 14px 14px calc(120px + env(safe-area-inset-bottom)); }
-    .search-bar { display: flex; gap: 8px; margin-bottom: 14px; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .user-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -51,9 +50,11 @@
     button { cursor: pointer; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); padding: 9px 13px; font-weight: 600; touch-action: manipulation; }
     button.sm { padding: 7px 11px; font-size: 12px; }
     button.primary { background: var(--gold); color: #0b0b0e; border-color: var(--gold); font-weight: 800; }
-    button.liked, button.following, button.voted-real, button.voted-fake, button.shared { color: var(--gold); border-color: rgba(212, 175, 55, 0.55); background: var(--gold-soft); }
+    button.liked, button.following, button.voted-real, button.voted-fake, button.shared {
+      color: var(--gold); border-color: var(--gold); background: var(--gold-soft);
+      box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.35);
+    }
     button.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.14); }
-    .comments { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
     .comment-item { font-size: 14px; color: var(--muted); }
     .notif-item { padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); }
     .notif-item.unread { border-color: rgba(212, 175, 55, 0.5); background: var(--gold-soft); }
@@ -63,23 +64,43 @@
     .comment-form button { width: auto; flex-shrink: 0; }
     .stack { display: flex; flex-direction: column; gap: 10px; }
     .auth-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); }
-    .auth-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
     .notice { font-size: 13px; color: var(--gold); margin-top: 6px; word-break: break-word; }
-    .analytics-box { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 13px; }
     .modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.86); display: flex; align-items: center; justify-content: center; padding: 14px; }
     .modal-card { width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+
     #persistentLiveVideo { display: none; position: fixed; inset: 0; width: 100vw; height: 100dvh; object-fit: cover; background: #050608; z-index: 88; transform: translateZ(0); }
     #persistentLiveVideo.active { display: block; }
     #persistentLiveVideo.mirror { transform: scaleX(-1) translateZ(0); }
     .live-studio { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid rgba(212, 175, 55, 0.35); background: radial-gradient(circle at top, rgba(212, 175, 55, 0.18), #07080a 70%); min-height: 220px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: space-between; }
     .live-studio.fullscreen { position: fixed; inset: 0; z-index: 90; border-radius: 0; border: none; width: 100vw; height: 100dvh; margin-bottom: 0; background: transparent; pointer-events: none; }
     .live-studio.fullscreen * { pointer-events: auto; }
-    .live-hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; }
-    .live-hud-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; flex-wrap: wrap; }
+    .live-fallback-stage { position: relative; z-index: 2; margin: auto; padding: 24px 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .live-hud-top { position: fixed; top: 0; left: 0; right: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent); }
+    .live-host-strip { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 999px; background: rgba(11, 11, 14, 0.76); }
+    .live-gift-banner { position: fixed; top: calc(104px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 12; padding: 7px 12px; border-radius: 999px; background: rgba(24, 20, 10, 0.92); border: 1px solid rgba(212, 175, 55, 0.65); color: var(--gold); font-size: 12px; font-weight: 700; text-align: center; }
+    .live-chat-overlay { position: fixed; left: 10px; right: 10px; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 10; padding: 4px; display: flex; flex-direction: column; gap: 6px; }
+    .live-chat-feed { max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 13px; scrollbar-width: none; }
+    .live-chat-feed::-webkit-scrollbar { display: none; }
+    .live-chat-feed .comment-item { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92); }
+    .live-chat-overlay input { background: rgba(11, 11, 14, 0.8); border-color: rgba(255, 255, 255, 0.16); padding: 8px 12px; font-size: 13px; }
+    .live-gift-row { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+    .live-gift-row::-webkit-scrollbar { display: none; }
+    .live-gift-row button { flex: 0 0 auto; padding: 5px 9px; font-size: 11px; background: rgba(11, 11, 14, 0.78); }
+    .live-hud-bottom { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 10; margin: 0; padding: 6px 8px; border-radius: 14px; background: rgba(11, 11, 14, 0.84); border: 1px solid rgba(255, 255, 255, 0.12); display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .live-hud-bottom::-webkit-scrollbar { display: none; }
+    .live-hud-bottom .actions { margin: 0; flex-wrap: nowrap; gap: 6px; }
+    .live-hud-bottom button { flex: 0 0 auto; padding: 6px 9px; font-size: 11px; white-space: nowrap; }
+    .live-studio:not(.fullscreen) .live-hud-top,
+    .live-studio:not(.fullscreen) .live-host-strip,
+    .live-studio:not(.fullscreen) .live-gift-banner,
+    .live-studio:not(.fullscreen) .live-chat-overlay,
+    .live-studio:not(.fullscreen) .live-hud-bottom { position: relative; top: auto; left: auto; right: auto; bottom: auto; margin: 8px 12px; background: var(--panel-2); border-radius: 12px; }
     .live-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.84); border: 1px solid rgba(255, 255, 255, 0.16); }
     .live-chip.on { background: rgba(220, 38, 38, 0.94); color: #fff; }
-    .live-room-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    @media (max-width: 600px) { .auth-grid { grid-template-columns: 1fr; } }
+    .live-dot { width: 8px; height: 8px; border-radius: 999px; background: #fff; animation: live-pulse 1.2s ease-in-out infinite; }
+    @keyframes live-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
+    .live-room-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+
     nav.bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(6, 1fr); background: #131519; border-top: 1px solid var(--border); padding: 8px 4px calc(8px + env(safe-area-inset-bottom)); transform: translateZ(0); }
     nav.bottom-nav button { background: transparent; border: none; color: var(--muted); padding: 8px 2px; font-size: 11px; white-space: nowrap; }
     nav.bottom-nav button.active { color: var(--gold); background: var(--gold-soft); }
@@ -143,12 +164,21 @@
       { id: "hea-1", pillar: "Health", title: "45 min training + 2.5L water + 7.5h sleep plan", ap: 220 }
     ];
 
+    const LIVE_GIFTS = [
+      { label: "🔥 Fire", cost: 15 },
+      { label: "⚡ Volt", cost: 25 },
+      { label: "💎 Gem", cost: 50 },
+      { label: "👑 Crown", cost: 100 }
+    ];
+
     let currentUser = null, currentProfile = null, membersList = [];
-    let avatarMap = loadAvatarCache(), likedPostIds = new Set(), voteMap = new Map(), sharedPostIds = new Set(), reportedPostIds = new Set();
-    let liveSessions = [], activeLiveStream = null, watchingLiveSession = null, liveFullscreen = false, cameraStatusNote = "";
+    let avatarMap = loadAvatarCache(), likedPostIds = new Set(), voteMap = new Map(), sharedPostIds = new Set();
+    let liveSessions = [], activeLiveStream = null, livePresenceChannel = null, watchingLiveSession = null;
+    let livePresenceCounts = {}, likedLiveIds = new Set(), liveChatMessages = [], liveGiftAlert = "";
+    let liveFacingMode = "user", liveCamEnabled = true, liveMicEnabled = true, liveFullscreen = true, cameraStatusNote = "";
     let doneTasks = loadDoneTasks(), selectedDmUserId = "", privateMessages = [], notificationsList = [];
-    let chatMode = "group", searchQuery = "", statusMessage = "", notifModalOpen = false, authOpen = false;
-    let isPublishing = false, isUpdatingAvatar = false, activePostModalId = null, activeUserProfile = null;
+    let chatMode = "group", statusMessage = "", notifModalOpen = false, authOpen = false;
+    let isPublishing = false, isUpdatingAvatar = false, activeUserProfile = null;
     let followingIds = new Set(), profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
     let notifChannel = null, notifPollTimer = null, likeBusyIds = new Set();
 
@@ -229,15 +259,17 @@
     }
 
     async function loadInteractions() {
-      if (!sb || !currentUser) { likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); return; }
-      const [{ data: likes }, { data: votes }, { data: shares }] = await Promise.all([
+      if (!sb || !currentUser) { likedPostIds = new Set(); voteMap = new Map(); sharedPostIds = new Set(); likedLiveIds = new Set(); return; }
+      const [{ data: likes }, { data: votes }, { data: shares }, { data: lLikes }] = await Promise.all([
         sb.from("post_likes").select("post_id").eq("user_id", currentUser.id),
         sb.from("post_votes").select("post_id, vote_type").eq("user_id", currentUser.id),
-        sb.from("post_shares").select("post_id").eq("user_id", currentUser.id)
+        sb.from("post_shares").select("post_id").eq("user_id", currentUser.id),
+        sb.from("live_likes").select("session_id").eq("user_id", currentUser.id)
       ]);
       likedPostIds = new Set((likes || []).map((r) => String(r.post_id)));
       voteMap = new Map((votes || []).map((r) => [String(r.post_id), r.vote_type]));
       sharedPostIds = new Set((shares || []).map((r) => String(r.post_id)));
+      likedLiveIds = new Set((lLikes || []).map((r) => String(r.session_id)));
     }
     async function loadProfileStats() {
       if (!sb || !currentUser) { followingIds = new Set(); profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 }; return; }
@@ -273,14 +305,10 @@
           if (lErr) throw lErr;
           if (already) likedPostIds.delete(key); else likedPostIds.add(key);
           post.fires = nextFires;
-          const { error: pErr } = await sb.from("posts").update({ fires: nextFires }).eq("id", id);
-          if (pErr) statusMessage = "Like saved, counter sync blocked by policy.";
+          await sb.from("posts").update({ fires: nextFires }).eq("id", id);
           saveState();
-        } catch (err) {
-          statusMessage = "Like failed: " + (err.message || "Check RLS policy on post_likes.");
-        } finally {
-          likeBusyIds.delete(key); render();
-        }
+        } catch (err) { statusMessage = "Like failed: " + (err.message || "RLS error"); }
+        finally { likeBusyIds.delete(key); render(); }
         return;
       }
       const cur = voteMap.get(key);
@@ -295,6 +323,26 @@
       ]);
       post.real = r || 0; post.fake = f || 0;
       await sb.from("posts").update({ real_count: post.real, fake_count: post.fake }).eq("id", id);
+      saveState(); render();
+    }
+
+    async function sharePost(id) {
+      const post = state.posts.find((p) => String(p.id) === String(id));
+      if (!post) return;
+      const shareUrl = `${window.location.origin}${window.location.pathname}?post=${encodeURIComponent(id)}`;
+      if (navigator.share) { try { await navigator.share({ title: "Alpha Proof", text: post.text, url: shareUrl }); } catch (e) {} }
+      else if (navigator.clipboard?.writeText) { try { await navigator.clipboard.writeText(shareUrl); } catch (e) {} }
+      const key = String(id);
+      if (!sb || !currentUser) { statusMessage = "Link copied."; render(); return; }
+      if (!sharedPostIds.has(key)) {
+        const { error } = await sb.from("post_shares").insert({ post_id: id, user_id: currentUser.id });
+        if (!error) {
+          sharedPostIds.add(key);
+          post.shares = Number(post.shares || 0) + 1;
+          await sb.from("posts").update({ shares: post.shares }).eq("id", id);
+          statusMessage = "Shared (+1).";
+        }
+      } else statusMessage = "Already shared.";
       saveState(); render();
     }
 
@@ -328,31 +376,118 @@
         if (error) throw error;
         statusMessage = "Proof published."; state.tab = "achievements";
         await syncFromSupabase();
-      } catch (err) {
-        statusMessage = "Publish failed: " + err.message;
-      } finally { isPublishing = false; render(); }
+      } catch (err) { statusMessage = "Publish failed: " + err.message; }
+      finally { isPublishing = false; render(); }
     }
 
+    function leaveLivePresence() { if (livePresenceChannel && sb) { try { sb.removeChannel(livePresenceChannel); } catch (e) {} livePresenceChannel = null; } }
+    function joinLivePresence(sessionId) {
+      leaveLivePresence(); if (!sb || !sessionId) return;
+      const key = currentUser?.id || ("guest-" + Math.random().toString(36).slice(2, 8));
+      const ch = sb.channel(`alpha-live-room-${sessionId}`, { config: { presence: { key } } });
+      const syncCount = () => { livePresenceCounts[String(sessionId)] = Math.max(1, Object.keys(ch.presenceState()).length); if (state.tab === "live") render(); };
+      ch.on("presence", { event: "sync" }, syncCount).on("presence", { event: "join" }, syncCount).on("presence", { event: "leave" }, syncCount)
+        .subscribe(async (status) => { if (status === "SUBSCRIBED") { await ch.track({ user_id: currentUser?.id || null, name: currentProfile?.username || "Viewer" }); syncCount(); } });
+      livePresenceChannel = ch;
+    }
+    function stopCameraStream() {
+      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} }); activeLiveStream = null; }
+      const v = document.getElementById("persistentLiveVideo");
+      if (v) { v.srcObject = null; v.classList.remove("active", "mirror"); }
+    }
+    function bindLiveVideoStream() {
+      const v = document.getElementById("persistentLiveVideo");
+      if (!v) return;
+      const myLive = liveSessions.find((s) => currentUser && s.host_id === currentUser.id);
+      const stageSession = watchingLiveSession || myLive || null;
+      const isMyStage = Boolean(stageSession && currentUser && stageSession.host_id === currentUser.id);
+      const show = Boolean(state.tab === "live" && liveFullscreen && isMyStage && activeLiveStream && activeLiveStream.getVideoTracks().length > 0 && liveCamEnabled);
+      if (!show) { v.classList.remove("active"); return; }
+      if (v.srcObject !== activeLiveStream) v.srcObject = activeLiveStream;
+      v.classList.toggle("mirror", liveFacingMode === "user");
+      v.classList.add("active"); v.muted = true; v.playsInline = true;
+      if (v.paused) v.play().catch(() => {});
+    }
+    async function attachCameraStream(facing = "user") {
+      stopCameraStream(); cameraStatusNote = "";
+      if (!navigator.mediaDevices?.getUserMedia) { cameraStatusNote = "Camera requires HTTPS"; return false; }
+      for (const c of [{ video: { facingMode: { ideal: facing } }, audio: true }, { video: true, audio: true }, { video: true, audio: false }]) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(c);
+          activeLiveStream = stream; liveCamEnabled = stream.getVideoTracks().length > 0; liveMicEnabled = stream.getAudioTracks().length > 0;
+          cameraStatusNote = liveCamEnabled ? "Camera Live" : "Audio Only";
+          bindLiveVideoStream(); return true;
+        } catch (e) {}
+      }
+      cameraStatusNote = "Camera permission blocked or busy"; return false;
+    }
     async function loadLiveSessions() {
       if (!sb) return;
       const { data } = await sb.from("live_sessions").select("*").eq("is_live", true).order("created_at", { ascending: false }).limit(30);
       liveSessions = Array.isArray(data) ? data : [];
     }
+    async function loadLiveChat(sessionId) {
+      if (!sb || !sessionId) { liveChatMessages = []; return; }
+      const { data } = await sb.from("live_chat_messages").select("*").eq("session_id", sessionId).order("created_at", { ascending: true }).limit(40);
+      liveChatMessages = Array.isArray(data) ? data : [];
+    }
     async function startLiveSession(e) {
-      e.preventDefault(); if (!sb || !currentUser) return;
+      e.preventDefault(); if (!sb || !currentUser) { authOpen = true; render(); return; }
       const title = e.target.elements.title.value.trim(), category = e.target.elements.category.value;
       if (findBlockedTerm(title, null)) { statusMessage = "Live topic blocked."; render(); return; }
+      liveFullscreen = true; const ok = await attachCameraStream(liveFacingMode);
       const hostName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
-      const { data, error } = await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1 }).select("*").single();
+      const { data, error } = await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1, likes_count: 0, gifts_count: 0 }).select("*").single();
       if (error) { statusMessage = error.message; render(); return; }
-      watchingLiveSession = data; liveFullscreen = true;
-      await loadLiveSessions(); render();
+      statusMessage = ok ? "Live camera active." : cameraStatusNote;
+      await loadLiveSessions();
+      if (data) { watchingLiveSession = data; joinLivePresence(data.id); await loadLiveChat(data.id); }
+      render();
     }
+    async function watchLiveRoom(id) {
+      const s = liveSessions.find((x) => String(x.id) === String(id)); if (!s) return;
+      watchingLiveSession = s; liveFullscreen = true; joinLivePresence(s.id); await loadLiveChat(s.id); render();
+    }
+    function leaveWatchedLiveRoom() { leaveLivePresence(); liveFullscreen = false; watchingLiveSession = null; liveChatMessages = []; render(); }
+    async function flipLiveCamera() { liveFacingMode = liveFacingMode === "user" ? "environment" : "user"; await attachCameraStream(liveFacingMode); render(); }
+    function toggleLiveTrack(kind) {
+      if (!activeLiveStream) return;
+      if (kind === "cam") { liveCamEnabled = !liveCamEnabled; activeLiveStream.getVideoTracks().forEach((t) => { t.enabled = liveCamEnabled; }); }
+      else { liveMicEnabled = !liveMicEnabled; activeLiveStream.getAudioTracks().forEach((t) => { t.enabled = liveMicEnabled; }); }
+      render();
+    }
+    function toggleLiveFullscreen() { liveFullscreen = !liveFullscreen; render(); }
     async function stopLiveSession(id) {
-      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => t.stop()); activeLiveStream = null; }
-      liveFullscreen = false; watchingLiveSession = null;
+      leaveLivePresence(); stopCameraStream(); liveFullscreen = false; watchingLiveSession = null;
       if (sb && currentUser) await sb.from("live_sessions").update({ is_live: false }).eq("id", id).eq("host_id", currentUser.id);
       await loadLiveSessions(); render();
+    }
+    async function toggleLiveLike(id) {
+      if (!sb || !currentUser) return;
+      const s = liveSessions.find((x) => String(x.id) === String(id)); if (!s) return;
+      const key = String(id), already = likedLiveIds.has(key), next = already ? Math.max(0, Number(s.likes_count || 0) - 1) : Number(s.likes_count || 0) + 1;
+      const { error } = already ? await sb.from("live_likes").delete().eq("session_id", id).eq("user_id", currentUser.id) : await sb.from("live_likes").insert({ session_id: id, user_id: currentUser.id });
+      if (error) return;
+      if (already) likedLiveIds.delete(key); else likedLiveIds.add(key);
+      s.likes_count = next; if (watchingLiveSession && String(watchingLiveSession.id) === key) watchingLiveSession.likes_count = next;
+      await sb.from("live_sessions").update({ likes_count: next }).eq("id", id); render();
+    }
+    async function sendLiveChat(e, sessionId) {
+      e.preventDefault(); if (!sb || !currentUser || !sessionId) return;
+      const body = e.target.elements.msg.value.trim(); if (!body || findBlockedTerm(body, null)) return;
+      await sb.from("live_chat_messages").insert({ session_id: sessionId, sender_id: currentUser.id, sender_name: currentProfile?.username || "Member", body });
+      e.target.reset(); await loadLiveChat(sessionId); render();
+    }
+    async function sendLiveGift(sessionId, label, cost) {
+      if (!sb || !currentUser || !sessionId) return;
+      const s = liveSessions.find((x) => String(x.id) === String(sessionId)); if (!s) return;
+      const name = currentProfile?.username || "Member";
+      const { error } = await sb.from("live_gifts").insert({ session_id: sessionId, sender_id: currentUser.id, sender_name: name, gift_label: label, ap_cost: cost });
+      if (error) return;
+      s.gifts_count = Number(s.gifts_count || 0) + 1;
+      await sb.from("live_sessions").update({ gifts_count: s.gifts_count }).eq("id", sessionId);
+      liveGiftAlert = `${name} sent ${label} (+${cost} AP)`;
+      setTimeout(() => { liveGiftAlert = ""; render(); }, 3200); render();
     }
 
     async function loadPrivateMessages() {
@@ -362,19 +497,16 @@
     }
     async function sendPrivateMessage(e) {
       e.preventDefault(); if (!sb || !currentUser || !selectedDmUserId) return;
-      const val = e.target.elements.msg.value.trim(); if (!val) return;
-      if (findBlockedTerm(val, null)) { statusMessage = "Message blocked."; render(); return; }
+      const val = e.target.elements.msg.value.trim(); if (!val || findBlockedTerm(val, null)) return;
       await sb.from("private_messages").insert({ sender_id: currentUser.id, recipient_id: selectedDmUserId, sender_name: currentProfile?.username || "Member", body: val });
       e.target.reset(); await loadPrivateMessages(); render();
     }
     async function sendChat(e) {
       e.preventDefault(); if (!sb || !currentUser) return;
-      const val = e.target.elements.msg.value.trim(); if (!val) return;
-      if (findBlockedTerm(val, null)) { statusMessage = "Message blocked."; render(); return; }
+      const val = e.target.elements.msg.value.trim(); if (!val || findBlockedTerm(val, null)) return;
       await sb.from("chat_messages").insert({ user_id: currentUser.id, author_name: currentProfile?.username || "Klevis Drakonel", body: val });
       e.target.reset(); await syncFromSupabase();
     }
-
     function toggleTask(id, ap) {
       if (doneTasks.has(id)) { doneTasks.delete(id); state.ap = Math.max(0, Number(state.ap || 0) - ap); }
       else { doneTasks.add(id); state.ap = Number(state.ap || 0) + ap; }
@@ -382,21 +514,13 @@
       if (sb && currentUser) sb.from("profiles").upsert({ id: currentUser.id, username: currentProfile?.username || currentUser.email.split("@")[0], ap: state.ap }, { onConflict: "id" }).then(() => {});
       render();
     }
-
     async function updateAvatar(e) {
-      e.preventDefault(); if (!sb || !currentUser || isUpdatingAvatar) return;
-      isUpdatingAvatar = true; render();
+      e.preventDefault(); if (!sb || !currentUser || isUpdatingAvatar) return; isUpdatingAvatar = true; render();
       try {
         const f = e.target.elements;
         let url = (f.avatarUrl?.value || "").trim() || getAvatarUrl(currentUser.id, currentProfile?.avatar_url || "");
         const file = f.avatarFile?.files?.[0];
-        if (file) {
-          const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-          const path = `${currentUser.id}/avatar-${Date.now()}.${ext}`;
-          const { error } = await sb.storage.from("alpha-media").upload(path, file);
-          if (error) throw error;
-          url = sb.storage.from("alpha-media").getPublicUrl(path).data.publicUrl;
-        }
+        if (file) { const ext = (file.name.split(".").pop() || "jpg").toLowerCase(), path = `${currentUser.id}/avatar-${Date.now()}.${ext}`; const { error } = await sb.storage.from("alpha-media").upload(path, file); if (error) throw error; url = sb.storage.from("alpha-media").getPublicUrl(path).data.publicUrl; }
         if (url) { avatarMap[currentUser.id] = url; saveAvatarCache(); }
         const bio = (f.bio?.value || "").trim();
         currentProfile = { ...(currentProfile || {}), id: currentUser.id, username: currentProfile?.username || currentUser.email.split("@")[0], ap: state.ap, bio, avatar_url: url };
@@ -405,7 +529,6 @@
       } catch (err) { statusMessage = err.message; }
       finally { isUpdatingAvatar = false; render(); }
     }
-
     async function syncFromSupabase() {
       if (!sb) return;
       const [{ data: posts }, { data: comments }, { data: chat }] = await Promise.all([
@@ -415,22 +538,14 @@
       ]);
       if (Array.isArray(posts)) {
         const cmap = {};
-        (comments || []).forEach((c) => {
-          if (findBlockedTerm(c.body, null)) return;
-          cmap[c.post_id] = cmap[c.post_id] || [];
-          cmap[c.post_id].push(c.author_name ? `${c.author_name}: ${c.body}` : c.body);
-        });
-        state.posts = posts
-          .filter((p) => !findBlockedTerm(p.body || p.text || "", null))
-          .map((p) => ({
-            id: p.id, author_id: p.author_id, author: p.author_name || "Alpha Member",
-            when: p.created_at ? new Date(p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today",
-            status: p.status || "VERIFIED PROOF", badgeClass: p.badge_class || "verified",
-            text: p.body || p.text || "", category: p.category || "mindset",
-            media_url: p.media_url || "", media_type: p.media_type || "",
-            views: p.views ?? 1, shares: p.shares ?? 0, fires: p.fires ?? p.fire_count ?? 0,
-            real: p.real_count ?? 0, fake: p.fake_count ?? 0, comments: cmap[p.id] || []
-          }));
+        (comments || []).forEach((c) => { if (findBlockedTerm(c.body, null)) return; cmap[c.post_id] = cmap[c.post_id] || []; cmap[c.post_id].push(c.author_name ? `${c.author_name}: ${c.body}` : c.body); });
+        state.posts = posts.filter((p) => !findBlockedTerm(p.body || p.text || "", null)).map((p) => ({
+          id: p.id, author_id: p.author_id, author: p.author_name || "Alpha Member",
+          when: p.created_at ? new Date(p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today",
+          status: p.status || "VERIFIED PROOF", badgeClass: p.badge_class || "verified", text: p.body || p.text || "", category: p.category || "mindset",
+          media_url: p.media_url || "", media_type: p.media_type || "", views: p.views ?? 1, shares: p.shares ?? 0,
+          fires: p.fires ?? p.fire_count ?? 0, real: p.real_count ?? 0, fake: p.fake_count ?? 0, comments: cmap[p.id] || []
+        }));
       }
       if (Array.isArray(chat) && chat.length) state.chat = chat.filter((m) => !findBlockedTerm(m.body || "", null)).map((m) => ({ author: m.author_name || "Member", text: m.body || "" }));
       await loadLiveSessions(); saveState(); render();
@@ -443,13 +558,12 @@
       activeUserProfile = { id: uid, username: m.username || fallbackName, avatar_url: getAvatarUrl(uid, m.avatar_url || ""), bio: m.bio || "", ap: m.ap || 0 };
       renderModal();
     }
-    function openNotificationsModal() { notifModalOpen = true; activePostModalId = null; activeUserProfile = null; renderModal(); }
-    function closeModal() { notifModalOpen = false; activePostModalId = null; activeUserProfile = null; renderModal(); }
+    function openNotificationsModal() { notifModalOpen = true; activeUserProfile = null; renderModal(); }
+    function closeModal() { notifModalOpen = false; activeUserProfile = null; renderModal(); }
     async function markAllNotificationsRead() {
       if (!sb || !currentUser) return;
       await sb.from("notifications").update({ is_read: true }).eq("user_id", currentUser.id).eq("is_read", false);
-      notificationsList = notificationsList.map((n) => ({ ...n, is_read: true }));
-      renderHeader(); renderModal();
+      notificationsList = notificationsList.map((n) => ({ ...n, is_read: true })); renderHeader(); renderModal();
     }
     function renderModal() {
       const root = document.getElementById("modalRoot");
@@ -474,37 +588,76 @@
 
       if (state.tab === "post") {
         app.innerHTML = auth + authForm + `<form class="card stack" onsubmit="createPost(event)"><h3 style="margin:0;">New Proof Post</h3><input name="author" value="${esc(currentProfile?.username || "Klevis Drakonel")}" required /><select name="category"><option value="motivation">Motivation</option><option value="discipline">Discipline</option><option value="economy">Economy</option><option value="philosophy">Philosophy</option><option value="health">Health</option><option value="gym">Gym</option><option value="finance">Finance</option><option value="mindset">Mindset</option></select><textarea name="text" rows="4" placeholder="Share what you completed today..." required></textarea><input name="media" type="file" accept="image/*,video/*" /><button class="primary" type="submit" ${isPublishing ? "disabled" : ""}>${isPublishing ? "Publishing..." : "Publish (+50 AP)"}</button></form>`;
-        renderModal(); return;
+        bindLiveVideoStream(); renderModal(); return;
       }
       if (state.tab === "live") {
-        app.innerHTML = auth + authForm + `<form class="card stack" onsubmit="startLiveSession(event)"><div class="row"><h3 style="margin:0;">ALPHA Live Studio</h3><span class="badge live">${liveSessions.length} ACTIVE</span></div><input name="title" placeholder="Live topic..." required /><select name="category"><option value="discipline">Discipline</option><option value="motivation">Motivation</option><option value="economy">Economy</option></select><button type="submit" class="primary">Go Live</button></form>` +
-          liveSessions.map((s) => `<div class="live-room-card"><div class="row"><strong>${esc(s.host_name)}</strong><span class="badge live">LIVE</span></div><div>${esc(s.title)}</div>${currentUser && s.host_id === currentUser.id ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(s.id)}')">End Live</button>` : ""}</div>`).join("");
-        renderModal(); return;
+        const myLive = liveSessions.find((s) => currentUser && s.host_id === currentUser.id);
+        const stage = watchingLiveSession || myLive || null;
+        const isMyStage = Boolean(stage && currentUser && stage.host_id === currentUser.id);
+        const hasVideo = Boolean(isMyStage && activeLiveStream && activeLiveStream.getVideoTracks().length > 0 && liveCamEnabled);
+        const viewers = stage ? (livePresenceCounts[String(stage.id)] ?? Number(stage.viewers_count || 1)) : 0;
+        const stageLiked = stage ? likedLiveIds.has(String(stage.id)) : false;
+
+        const studioHtml = stage ? `
+          <div class="live-studio ${liveFullscreen ? "fullscreen" : ""}">
+            <div class="live-hud-top">
+              <div class="actions" style="margin:0;">
+                <span class="live-chip on"><span class="live-dot"></span> LIVE</span>
+                <span class="live-chip">👁 ${viewers}</span>
+                <span class="live-chip">🔥 ${Number(stage.likes_count || 0)}</span>
+                <span class="live-chip">🎁 ${Number(stage.gifts_count || 0)}</span>
+              </div>
+              <button type="button" class="sm" onclick="toggleLiveFullscreen()">${liveFullscreen ? "⤡ Exit Full" : "⛶ Fullscreen"}</button>
+            </div>
+            <div class="live-host-strip">
+              <div class="user-row">${renderAvatar(stage.host_name, getAvatarUrl(stage.host_id))}<div><strong>${esc(stage.host_name)}</strong><div class="muted">${esc(stage.category)}</div></div></div>
+              ${currentUser && stage.host_id !== currentUser.id ? `<button type="button" class="sm ${followingIds.has(stage.host_id) ? "following" : "primary"}" onclick="toggleFollow('${esc(stage.host_id)}')">${followingIds.has(stage.host_id) ? "Following ✓" : "+ Follow"}</button>` : ""}
+            </div>
+            ${!hasVideo && liveFullscreen ? `<div class="live-fallback-stage"><div style="font-size:18px;font-weight:800;">${esc(stage.title)}</div><span class="badge live">${esc(cameraStatusNote || "STUDIO AUDIO")}</span>${isMyStage ? `<button type="button" class="sm primary" onclick="attachCameraStream(liveFacingMode).then(render)">Enable / Retry Camera</button>` : ""}</div>` : ""}
+            ${liveGiftAlert ? `<div class="live-gift-banner">🎁 ${esc(liveGiftAlert)}</div>` : ""}
+            <div class="live-chat-overlay">
+              <div class="live-gift-row">${LIVE_GIFTS.map((g) => `<button type="button" class="sm" onclick="sendLiveGift('${esc(stage.id)}', '${esc(g.label)}', ${g.cost})">${esc(g.label)} (${g.cost} AP)</button>`).join("")}</div>
+              <div class="live-chat-feed">${liveChatMessages.map((m) => `<div class="comment-item"><strong>${esc(m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("")}</div>
+              <form class="comment-form" style="margin-top:0;" onsubmit="sendLiveChat(event, '${esc(stage.id)}')"><input name="msg" placeholder="Live chat message..." required /><button type="submit" class="sm primary">Send</button></form>
+            </div>
+            <div class="live-hud-bottom">
+              <div class="actions">
+                <button type="button" class="sm ${stageLiked ? "liked" : ""}" onclick="toggleLiveLike('${esc(stage.id)}')">🔥 ${Number(stage.likes_count || 0)}</button>
+                ${isMyStage ? `<button type="button" class="sm" onclick="toggleLiveTrack('cam')">${liveCamEnabled && activeLiveStream ? "Cam On" : "Cam Off"}</button><button type="button" class="sm" onclick="toggleLiveTrack('mic')">${liveMicEnabled && activeLiveStream ? "Mic On" : "Mic Off"}</button><button type="button" class="sm" onclick="flipLiveCamera()">Flip</button>` : ""}
+              </div>
+              <div class="actions">${isMyStage ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(stage.id)}')">End Live</button>` : `<button type="button" class="sm" onclick="leaveWatchedLiveRoom()">Leave</button>`}</div>
+            </div>
+          </div>` : "";
+
+        app.innerHTML = auth + authForm + studioHtml +
+          `<form class="card stack" onsubmit="startLiveSession(event)"><div class="row"><h3 style="margin:0;">ALPHA Live Studio</h3><span class="badge live">${liveSessions.length} ACTIVE</span></div><input name="title" placeholder="Live topic..." required /><select name="category"><option value="discipline">Discipline</option><option value="motivation">Motivation</option><option value="economy">Economy</option></select><button type="submit" class="primary">Go Live (Fullscreen)</button></form>` +
+          liveSessions.map((s) => `<div class="live-room-card"><div class="row"><strong>${esc(s.host_name)}</strong><span class="badge live">LIVE</span></div><div>${esc(s.title)}</div><div class="actions" style="margin:0;"><button type="button" class="sm primary" onclick="watchLiveRoom('${esc(s.id)}')">Watch Fullscreen</button>${currentUser && s.host_id === currentUser.id ? `<button type="button" class="sm danger" onclick="stopLiveSession('${esc(s.id)}')">End Live</button>` : ""}</div></div>`).join("");
+        bindLiveVideoStream(); renderModal(); return;
       }
       if (state.tab === "chat") {
         const others = membersList.filter((m) => !currentUser || m.id !== currentUser.id);
         if (!selectedDmUserId && others.length) selectedDmUserId = others[0].id;
         const dmThread = privateMessages.filter((m) => currentUser && ((m.sender_id === currentUser.id && m.recipient_id === selectedDmUserId) || (m.sender_id === selectedDmUserId && m.recipient_id === currentUser.id)));
         app.innerHTML = auth + authForm + `<div class="card stack"><div class="row"><h3 style="margin:0;">Chat</h3><div class="actions" style="margin:0;"><button type="button" class="sm ${chatMode === "group" ? "primary" : ""}" onclick="chatMode='group';render();">Members</button><button type="button" class="sm ${chatMode === "private" ? "primary" : ""}" onclick="chatMode='private';loadPrivateMessages().then(render);">Private DM</button></div></div>${chatMode === "group" ? `${state.chat.map((m) => `<div class="comment-item"><strong>${esc(m.author)}:</strong> ${esc(m.text)}</div>`).join("")}<form class="comment-form" onsubmit="sendChat(event)"><input name="msg" placeholder="Type a message..." required /><button type="submit">Send</button></form>` : !currentUser ? `<div class="muted">Sign in for DMs.</div>` : `<select onchange="selectedDmUserId=this.value;loadPrivateMessages().then(render);">${others.map((m) => `<option value="${esc(m.id)}" ${m.id === selectedDmUserId ? "selected" : ""}>${esc(m.username || m.id)}</option>`).join("")}</select>${dmThread.map((m) => `<div class="comment-item"><strong>${esc(m.sender_id === currentUser.id ? "You" : m.sender_name)}:</strong> ${esc(m.body)}</div>`).join("")}<form class="comment-form" onsubmit="sendPrivateMessage(event)"><input name="msg" placeholder="Write a DM..." required /><button type="submit">Send</button></form>`}</div>`;
-        renderModal(); return;
+        bindLiveVideoStream(); renderModal(); return;
       }
       if (state.tab === "challenges") {
         app.innerHTML = auth + authForm + `<div class="card stack"><h3 style="margin:0;">Tasks & Pillars</h3>${ALPHA_TASKS.map((t) => { const done = doneTasks.has(t.id); return `<div class="row" style="padding:10px;border-radius:10px;background:var(--panel-2);border:1px solid var(--border);"><div><strong>${esc(t.pillar)}</strong><div class="muted">${esc(t.title)}</div></div><div class="actions" style="margin:0;"><span class="pill gold">+${t.ap} AP</span><button type="button" class="sm ${done ? "liked" : "primary"}" onclick="toggleTask('${esc(t.id)}', ${t.ap})">${done ? "Done ✓" : "Complete"}</button></div></div>`; }).join("")}</div>`;
-        renderModal(); return;
+        bindLiveVideoStream(); renderModal(); return;
       }
       if (state.tab === "profile") {
-        if (!currentUser) { app.innerHTML = auth + authForm + `<div class="card"><button class="primary" onclick="authOpen=true;render();">Sign In</button></div>`; renderModal(); return; }
+        if (!currentUser) { app.innerHTML = auth + authForm + `<div class="card"><button class="primary" onclick="authOpen=true;render();">Sign In</button></div>`; bindLiveVideoStream(); renderModal(); return; }
         const myAvatar = getAvatarUrl(currentUser.id, currentProfile?.avatar_url || "");
         app.innerHTML = auth + `<div class="card stack"><div class="row"><div class="user-row">${renderAvatar(currentProfile?.username || currentUser.email, myAvatar, "lg")}<div><h3 style="margin:0;">${esc(currentProfile?.username || currentUser.email)}</h3><span class="pill gold">${Number(state.ap || 0).toLocaleString()} AP</span></div></div></div><form class="stack" onsubmit="updateAvatar(event)"><input name="bio" value="${esc(currentProfile?.bio || "")}" placeholder="Bio..." /><input name="avatarFile" type="file" accept="image/*" /><input name="avatarUrl" type="url" value="${esc(myAvatar)}" placeholder="https://..." /><button type="submit" class="primary" ${isUpdatingAvatar ? "disabled" : ""}>${isUpdatingAvatar ? "Saving..." : "Save Profile"}</button></form><div class="actions"><span class="pill">Followers: ${profileStats.followers}</span><span class="pill">Following: ${profileStats.following}</span><span class="pill">🔥 ${profileStats.totalFires}</span></div></div>`;
-        renderModal(); return;
+        bindLiveVideoStream(); renderModal(); return;
       }
 
       const feedHtml = state.posts.length ? state.posts.map((p) => {
-        const liked = likedPostIds.has(String(p.id));
-        return `<article class="card"><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when)}</div></div></div><span class="badge verified">${esc(p.status)}</span></div><p class="post-text">${esc(p.text)}</p>${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}<div class="muted">Category: ${esc(p.category)} • ${p.views} views • ${p.shares} shares</div><div class="actions"><button type="button" class="sm ${liked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${p.fires}</button><button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${p.real})</button><button type="button" class="sm" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${p.fake})</button></div></article>`;
+        const key = String(p.id), liked = likedPostIds.has(key), myVote = voteMap.get(key), shared = sharedPostIds.has(key);
+        return `<article class="card"><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when)}</div></div></div><span class="badge verified">${esc(p.status)}</span></div><p class="post-text">${esc(p.text)}</p>${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}<div class="muted">Category: ${esc(p.category)} • ${p.views} views • ${p.shares} shares</div><div class="actions"><button type="button" class="sm ${liked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${p.fires}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${p.real})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${p.fake})</button><button type="button" class="sm ${shared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${p.shares})</button></div></article>`;
       }).join("") : `<div class="card"><div class="muted">No safe posts to display.</div></div>`;
       app.innerHTML = auth + authForm + feedHtml;
-      renderModal();
+      bindLiveVideoStream(); renderModal();
     }
 
     async function handleAuth(e) { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: e.target.email.value.trim(), password: e.target.password.value }); statusMessage = error ? error.message : "Signed in."; authOpen = !error; render(); }
