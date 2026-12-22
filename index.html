@@ -716,9 +716,15 @@
 
     async function deleteAccountFromProfile() {
       if (!sb || !currentUser) return;
-      const typed = prompt('Type "DELETE" to permanently delete your profile and posts:');
-      if (typed !== "DELETE") {
+      const rawTyped = prompt('Type "DELETE" to permanently delete your profile and posts:');
+      if (rawTyped === null) {
         statusMessage = "Account deletion cancelled.";
+        render();
+        return;
+      }
+      const typed = rawTyped.trim().toUpperCase();
+      if (typed !== "DELETE") {
+        statusMessage = 'Type DELETE to confirm.';
         render();
         return;
       }
@@ -733,6 +739,7 @@
             method: "POST",
             headers: {
               "Authorization": `Bearer ${token}`,
+              "apikey": SUPABASE_ANON_KEY,
               "Content-Type": "application/json"
             }
           });
@@ -747,6 +754,8 @@
             render();
             return;
           }
+          const fnText = await fnRes.text().catch(() => "");
+          console.warn("delete-account function failed:", fnRes.status, fnText);
         }
 
         const { data: userPosts } = await sb.from("posts").select("media_url").eq("author_id", uid);
