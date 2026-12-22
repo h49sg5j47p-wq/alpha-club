@@ -158,6 +158,7 @@
 
     const STORAGE_KEY = "alpha_v6_en_state";
     const AVATAR_CACHE_KEY = "alpha_avatar_by_user";
+    const PROFILES_CACHE_KEY = "alpha_profiles_cache_v1";
     const TASKS_STORAGE_KEY = "alpha_done_tasks_v1";
     const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
 
@@ -185,7 +186,7 @@
     ];
 
     let currentUser = null, currentProfile = null, membersList = [];
-    let avatarMap = loadAvatarCache(), likedPostIds = new Set(), voteMap = new Map(), sharedPostIds = new Set();
+    let profilesCache = loadProfilesCache(), avatarMap = loadAvatarCache(), likedPostIds = new Set(), voteMap = new Map(), sharedPostIds = new Set();
     let liveSessions = [], activeLiveStream = null, livePresenceChannel = null, watchingLiveSession = null;
     let livePresenceCounts = {}, likedLiveIds = new Set(), liveChatMessages = [], liveGiftAlert = "";
     let liveFacingMode = "user", liveCamEnabled = true, liveMicEnabled = true, liveFullscreen = true, cameraStatusNote = "";
@@ -195,6 +196,8 @@
     let followingIds = new Set(), profileStats = { followers: 0, following: 0, totalFires: 0, totalReal: 0 };
     let notifChannel = null, notifPollTimer = null, likeBusyIds = new Set();
 
+    function loadProfilesCache() { try { return JSON.parse(localStorage.getItem(PROFILES_CACHE_KEY) || "{}"); } catch (e) { return {}; } }
+    function saveProfilesCache() { try { localStorage.setItem(PROFILES_CACHE_KEY, JSON.stringify(profilesCache)); } catch (e) {} }
     function loadAvatarCache() { try { return JSON.parse(localStorage.getItem(AVATAR_CACHE_KEY) || "{}"); } catch (e) { return {}; } }
     function saveAvatarCache() { try { localStorage.setItem(AVATAR_CACHE_KEY, JSON.stringify(avatarMap)); } catch (e) {} }
     function withCacheBust(url, stamp) {
@@ -249,6 +252,7 @@
     function getAvatarUrl(uid, fallback = "") {
       if (fallback) return fallback;
       if (uid && Object.prototype.hasOwnProperty.call(avatarMap, uid)) return avatarMap[uid] || "";
+      if (uid && profilesCache[uid]?.avatar_url) return profilesCache[uid].avatar_url;
       return "";
     }
     function renderAvatar(name, url = "", cls = "") {
@@ -281,25 +285,59 @@
       document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
     }
 
+    async function fetchMyProfile(uid) {
+      if (!sb || !uid) return null;
+      let res = await sb.from("profiles").select("*").eq("id", uid).maybeSingle();
+      if (res.error) res = await sb.from("profiles").select("id, username, avatar_url, bio, ap").eq("id", uid).maybeSingle();
+      const cached = profilesCache[uid] || {};
+      const dbProf = res.data || null;
+      if (!dbProf && !cached.bio && !cached.avatar_url) return null;
+      const stamp = dbProf?.updated_at ? new Date(dbProf.updated_at).getTime() : (cached.updated_at ? new Date(cached.updated_at).getTime() : Date.now());
+      const bio = (dbProf?.bio !== undefined && dbProf?.bio !== null && String(dbProf.bio).trim() !== "") ? dbProf.bio : (cached.bio || "");
+      const rawAvatar = (dbProf?.avatar_url !== undefined && dbProf?.avatar_url !== null && String(dbProf.avatar_url).trim() !== "") ? dbProf.avatar_url : (cached.avatar_url || "");
+      const merged = {
+        ...(dbProf || {}),
+        id: uid,
+        username: dbProf?.username || cached.username || "",
+        ap: typeof dbProf?.ap === "number" ? dbProf.ap : (cached.ap ?? state.ap),
+        bio,
+        avatar_url: rawAvatar,
+        updated_at: dbProf?.updated_at || cached.updated_at || new Date(stamp).toISOString()
+      };
+      profilesCache[uid] = merged;
+      saveProfilesCache();
+      avatarMap[uid] = rawAvatar ? withCacheBust(rawAvatar, stamp) : "";
+      saveAvatarCache();
+      return merged;
+    }
+
     async function loadMembers() {
       if (!sb) return;
-      const { data } = await sb.from("profiles").select("id, username, avatar_url, bio, ap, updated_at").limit(100);
-      if (Array.isArray(data)) {
-        membersList = data;
-        const nextMap = {};
-        data.forEach((m) => {
-          if (m.id) {
-            if (m.avatar_url) {
-              const stamp = m.updated_at ? new Date(m.updated_at).getTime() : Date.now();
-              nextMap[m.id] = withCacheBust(m.avatar_url, stamp);
-            } else {
-              nextMap[m.id] = "";
-            }
-          }
-        });
-        avatarMap = nextMap;
-        saveAvatarCache();
-      }
+      let res = await sb.from("profiles").select("id, username, avatar_url, bio, ap, updated_at").limit(100);
+      if (res.error) res = await sb.from("profiles").select("id, username, avatar_url, bio, ap").limit(100);
+      const data = Array.isArray(res.data) ? res.data : [];
+      const nextMap = {};
+      membersList = data.map((m) => {
+        const cached = profilesCache[m.id] || {};
+        const stamp = m.updated_at ? new Date(m.updated_at).getTime() : (cached.updated_at ? new Date(cached.updated_at).getTime() : Date.now());
+        const bio = (m.bio !== undefined && m.bio !== null && String(m.bio).trim() !== "") ? m.bio : (cached.bio || "");
+        const rawAvatar = (m.avatar_url !== undefined && m.avatar_url !== null && String(m.avatar_url).trim() !== "") ? m.avatar_url : (cached.avatar_url || "");
+        const merged = { ...cached, ...m, bio, avatar_url: rawAvatar, updated_at: m.updated_at || cached.updated_at || new Date(stamp).toISOString() };
+        if (m.id) {
+          profilesCache[m.id] = merged;
+          nextMap[m.id] = rawAvatar ? withCacheBust(rawAvatar, stamp) : "";
+        }
+        return merged;
+      });
+      Object.keys(profilesCache).forEach((id) => {
+        if (!nextMap[id] && profilesCache[id]?.avatar_url) {
+          const stamp = profilesCache[id].updated_at ? new Date(profilesCache[id].updated_at).getTime() : Date.now();
+          nextMap[id] = withCacheBust(profilesCache[id].avatar_url, stamp);
+        }
+      });
+      avatarMap = nextMap;
+      saveProfilesCache();
+      saveAvatarCache();
     }
     async function loadNotifications() {
       if (!sb || !currentUser) { notificationsList = []; renderHeader(); return; }
@@ -594,14 +632,27 @@
         }
         const stamp = Date.now();
         const bustedUrl = url ? withCacheBust(url, stamp) : "";
-        if (bustedUrl) { avatarMap[currentUser.id] = bustedUrl; saveAvatarCache(); }
         const bio = (f.bio?.value || "").trim().slice(0, 180);
         const username = displayHandle(currentProfile, currentUser);
         const updatedAt = new Date(stamp).toISOString();
+
+        let upRes = await sb.from("profiles").upsert({ id: currentUser.id, username, ap: state.ap, bio, avatar_url: url || null, updated_at: updatedAt }, { onConflict: "id" });
+        if (upRes.error) {
+          upRes = await sb.from("profiles").upsert({ id: currentUser.id, username, ap: state.ap, bio, avatar_url: url || null }, { onConflict: "id" });
+          if (upRes.error) throw upRes.error;
+        }
+
         currentProfile = { ...(currentProfile || {}), id: currentUser.id, username, ap: state.ap, bio, avatar_url: url, updated_at: updatedAt };
-        await sb.from("profiles").upsert({ id: currentUser.id, username, ap: state.ap, bio, avatar_url: url || null, updated_at: updatedAt }, { onConflict: "id" });
-        statusMessage = "Profile saved."; await loadMembers();
-      } catch (err) { statusMessage = err.message; }
+        profilesCache[currentUser.id] = currentProfile;
+        saveProfilesCache();
+        avatarMap[currentUser.id] = bustedUrl;
+        saveAvatarCache();
+
+        statusMessage = "Profile saved.";
+        await loadMembers();
+      } catch (err) {
+        statusMessage = "Save failed: " + (err?.message || "check profiles table");
+      }
       finally { isUpdatingAvatar = false; render(); }
     }
     async function syncFromSupabase() {
@@ -631,20 +682,25 @@
       const targetPost = postId ? state.posts.find((p) => String(p.id) === String(postId)) : null;
       const resolvedUid = uid || targetPost?.author_id || "";
       const resolvedName = fallbackName || targetPost?.author || "Member";
-      const m = membersList.find((x) => String(x.id) === String(resolvedUid)) || {};
+      const cached = resolvedUid ? (profilesCache[resolvedUid] || {}) : {};
+      const m = membersList.find((x) => String(x.id) === String(resolvedUid)) || cached || {};
       const handle = displayHandle(m, { email: resolvedName });
-      let followersCount = 0, followingCount = 0, freshAvatar = m.avatar_url || "", freshBio = m.bio || "", freshAp = m.ap || 0;
+      let followersCount = 0, followingCount = 0, freshAvatar = m.avatar_url || "", freshBio = m.bio || "", freshAp = m.ap || 0, stamp = m.updated_at ? new Date(m.updated_at).getTime() : Date.now();
       if (sb && resolvedUid) {
-        const [{ data: prof }, { count: frs }, { count: fng }] = await Promise.all([
-          sb.from("profiles").select("username, avatar_url, bio, ap, updated_at").eq("id", resolvedUid).maybeSingle(),
+        let pRes = await sb.from("profiles").select("username, avatar_url, bio, ap, updated_at").eq("id", resolvedUid).maybeSingle();
+        if (pRes.error) pRes = await sb.from("profiles").select("username, avatar_url, bio, ap").eq("id", resolvedUid).maybeSingle();
+        const [{ count: frs }, { count: fng }] = await Promise.all([
           sb.from("follows").select("*", { count: "exact", head: true }).eq("following_id", resolvedUid),
           sb.from("follows").select("*", { count: "exact", head: true }).eq("follower_id", resolvedUid)
         ]);
+        const prof = pRes.data;
         if (prof) {
-          freshAvatar = prof.avatar_url || "";
-          freshBio = prof.bio ?? freshBio;
+          freshAvatar = (prof.avatar_url !== undefined && prof.avatar_url !== null && String(prof.avatar_url).trim() !== "") ? prof.avatar_url : freshAvatar;
+          freshBio = (prof.bio !== undefined && prof.bio !== null && String(prof.bio).trim() !== "") ? prof.bio : freshBio;
           freshAp = prof.ap ?? freshAp;
-          const stamp = prof.updated_at ? new Date(prof.updated_at).getTime() : Date.now();
+          stamp = prof.updated_at ? new Date(prof.updated_at).getTime() : stamp;
+          profilesCache[resolvedUid] = { ...cached, ...prof, id: resolvedUid, bio: freshBio, avatar_url: freshAvatar, updated_at: prof.updated_at || new Date(stamp).toISOString() };
+          saveProfilesCache();
           avatarMap[resolvedUid] = freshAvatar ? withCacheBust(freshAvatar, stamp) : "";
           saveAvatarCache();
         }
@@ -655,7 +711,7 @@
       const totalReal = userPosts.reduce((s, p) => s + Number(p.real || 0), 0);
       activeUserProfile = {
         id: resolvedUid, username: displayHandle({ username: profHandle(m, handle) }, { email: resolvedName }),
-        avatar_url: getAvatarUrl(resolvedUid, freshAvatar ? withCacheBust(freshAvatar, Date.now()) : ""),
+        avatar_url: freshAvatar ? withCacheBust(freshAvatar, stamp) : getAvatarUrl(resolvedUid, ""),
         bio: freshBio, ap: freshAp, followers: followersCount, following: followingCount,
         postsCount: userPosts.length, totalFires, totalReal, posts: userPosts.slice(0, 6)
       };
@@ -769,8 +825,11 @@
       }
       if (state.tab === "profile") {
         if (!currentUser) { app.innerHTML = auth + authForm + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">Profile</span></div><div class="card"><button class="primary" onclick="authOpen=true;render();">Sign In</button></div>`; bindLiveVideoStream(); renderModal(); return; }
-        const myAvatar = getAvatarUrl(currentUser.id, currentProfile?.avatar_url ? withCacheBust(currentProfile.avatar_url, Date.now()) : "");
-        const bioVal = currentProfile?.bio || "";
+        const cachedProf = profilesCache[currentUser.id] || {};
+        const rawAvatar = currentProfile?.avatar_url || cachedProf.avatar_url || "";
+        const stamp = currentProfile?.updated_at ? new Date(currentProfile.updated_at).getTime() : (cachedProf.updated_at ? new Date(cachedProf.updated_at).getTime() : Date.now());
+        const myAvatar = rawAvatar ? withCacheBust(rawAvatar, stamp) : getAvatarUrl(currentUser.id, "");
+        const bioVal = (currentProfile?.bio !== undefined && currentProfile?.bio !== null) ? currentProfile.bio : (cachedProf.bio || "");
         const myPosts = state.posts.filter((p) => String(p.author_id) === String(currentUser.id));
         app.innerHTML = auth + `<div class="back-bar"><button type="button" class="sm" onclick="goBackTab()">← Back</button><span class="muted">My Profile</span></div><div class="card stack">
           <div class="row"><div class="user-row">${renderAvatar(handle, myAvatar, "lg")}<div><h3 class="profile-name">${esc(handle)}</h3><span class="pill gold">${Number(state.ap || 0).toLocaleString()} AP</span></div></div></div>
@@ -787,7 +846,7 @@
               <div class="bio-meta"><span>Shown on your public profile</span><span id="bioCount">${bioVal.length}/180</span></div>
             </div>
             <input name="avatarFile" type="file" accept="image/*" />
-            <input name="avatarUrl" type="url" value="${esc(myAvatar)}" placeholder="https://..." />
+            <input name="avatarUrl" type="url" value="${esc(rawAvatar)}" placeholder="https://..." />
             <button type="submit" class="primary" ${isUpdatingAvatar ? "disabled" : ""}>${isUpdatingAvatar ? "Saving..." : "Save Profile"}</button>
           </form>
         </div>`;
@@ -805,7 +864,24 @@
       bindLiveVideoStream(); renderModal();
     }
 
-    async function handleAuth(e) { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: e.target.email.value.trim(), password: e.target.password.value }); statusMessage = error ? error.message : "Signed in."; authOpen = !error; render(); }
+    async function handleAuth(e) {
+      e.preventDefault();
+      if (!sb) return;
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: e.target.email.value.trim(),
+        password: e.target.password.value
+      });
+      if (error) {
+        statusMessage = error.message;
+        render();
+        return;
+      }
+      currentUser = data?.session?.user || null;
+      authOpen = false;
+      statusMessage = "Signed in.";
+      await refreshAlphaAll(false);
+    }
+
     async function refreshAlphaAll(manual = false) {
       if (isRefreshing) return;
       isRefreshing = true;
@@ -813,7 +889,7 @@
       try {
         await loadMembers();
         if (currentUser) {
-          const { data: prof } = await sb.from("profiles").select("*").eq("id", currentUser.id).maybeSingle();
+          const prof = await fetchMyProfile(currentUser.id);
           if (prof) { currentProfile = prof; if (typeof prof.ap === "number") state.ap = prof.ap; }
           await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages()]);
         }
@@ -826,28 +902,38 @@
         renderHeader();
       }
     }
+
     document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshAlphaAll(false); });
     window.addEventListener("pageshow", () => refreshAlphaAll(false));
     render();
+
     if (sb) {
       sb.auth.getSession().then(async ({ data }) => {
         currentUser = data?.session?.user || null;
         await loadMembers();
         if (currentUser) {
-          const { data: prof } = await sb.from("profiles").select("*").eq("id", currentUser.id).maybeSingle();
-          currentProfile = prof;
+          currentProfile = await fetchMyProfile(currentUser.id);
           await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages()]);
           bindNotificationChannel();
         }
         await syncFromSupabase();
       });
-      sb.auth.onAuthStateChange(async (_ev, session) => {
+      sb.auth.onAuthStateChange(async (ev, session) => {
         currentUser = session?.user || null;
-        await loadMembers();
-        await Promise.all([loadInteractions(), loadProfileStats(), loadNotifications(), loadPrivateMessages()]);
-        bindNotificationChannel();
-        render();
+        if (ev === "SIGNED_OUT") {
+          currentProfile = null;
+          notificationsList = [];
+          privateMessages = [];
+          bindNotificationChannel();
+          render();
+          return;
+        }
+        if (currentUser) {
+          currentProfile = await fetchMyProfile(currentUser.id);
+          bindNotificationChannel();
+        }
+        await refreshAlphaAll(false);
       });
     }
   </script>
