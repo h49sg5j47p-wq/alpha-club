@@ -445,11 +445,15 @@
       e.preventDefault(); if (!sb || !currentUser) { statusMessage = "Sign in to go live."; authOpen = true; render(); return; }
       const title = e.target.elements.title.value.trim(), category = e.target.elements.category.value; if (!title) return;
       liveFullscreen = true; const camOk = await attachCameraStream(liveFacingMode);
-      statusMessage = camOk ? "Live camera active (Fullscreen)." : "Live started in Studio Audio mode.";
       const hostName = currentProfile?.username || currentUser.email?.split("@")[0] || "Alpha Member";
-      const { data, error } = await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1, likes_count: 0, gifts_count: 0 }).select("*").single();
+      let res = await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1, likes_count: 0, gifts_count: 0 }).select("*").single();
+      if (res.error && String(res.error.message || "").includes("gifts_count")) {
+        res = await sb.from("live_sessions").insert({ host_id: currentUser.id, host_name: hostName, title, category, is_live: true, viewers_count: 1 }).select("*").single();
+      }
+      if (res.error) { statusMessage = "Live DB error: " + res.error.message; render(); return; }
+      statusMessage = camOk ? "Live camera active (Fullscreen)." : (cameraStatusNote || "Live started in Studio Audio mode.");
       await loadLiveSessions();
-      if (!error && data) { watchingLiveSession = data; joinLivePresence(data.id); await loadLiveChat(data.id); }
+      if (res.data) { watchingLiveSession = res.data; joinLivePresence(res.data.id); await loadLiveChat(res.data.id); }
       render();
     }
     async function retryLiveCamera() { const ok = await attachCameraStream(liveFacingMode); statusMessage = ok ? "Camera reconnected." : cameraStatusNote; renderPreserveScroll(render); }
