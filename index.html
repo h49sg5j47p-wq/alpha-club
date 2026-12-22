@@ -264,16 +264,26 @@
       const t = state.posts.reduce((a, p) => { a.real += Number(p.real || 0); a.fake += Number(p.fake || 0); return a; }, { real: 0, fake: 0 });
       return (t.real + t.fake) ? Math.round((t.real / (t.real + t.fake)) * 100) : 98;
     }
+    function normalizeSearchText(s) {
+      return String(s || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
     function filterAlphaFeed(val) {
-      searchQuery = String(val || "");
-      const q = searchQuery.trim().toLowerCase();
+      searchQuery = String(val ?? "");
+      const q = normalizeSearchText(searchQuery);
+      const terms = q ? q.split(" ") : [];
       document.querySelectorAll("#app article.card[data-search]").forEach((card) => {
-        const hay = card.getAttribute("data-search") || "";
-        card.style.display = !q || hay.includes(q) ? "" : "none";
+        const hay = normalizeSearchText(card.getAttribute("data-search") || "");
+        const match = !terms.length || terms.every((t) => hay.includes(t));
+        card.style.display = match ? "" : "none";
       });
     }
     function renderSearchBar() {
-      return `<div class="search-bar"><input id="alphaSearchInput" type="search" value="${esc(searchQuery)}" placeholder="Search posts, members, categories..." oninput="filterAlphaFeed(this.value)" />${searchQuery ? `<button type="button" class="sm" onclick="searchQuery='';filterAlphaFeed('');const el=document.getElementById('alphaSearchInput');if(el){el.value='';el.focus();}">Clear</button>` : ""}</div>`;
+      return `<div class="search-bar"><input id="alphaSearchInput" type="search" value="${esc(searchQuery)}" placeholder="Search posts, members, categories..." oninput="filterAlphaFeed(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();filterAlphaFeed(this.value);}" />${searchQuery ? `<button type="button" class="sm" onclick="searchQuery='';filterAlphaFeed('');const el=document.getElementById('alphaSearchInput');if(el){el.value='';el.focus();}render();">Clear</button>` : ""}</div>`;
     }
     function renderHeader() {
       const apEl = document.getElementById("apBalance"), realEl = document.getElementById("realRate"), badge = document.getElementById("notifCount"), refBtn = document.getElementById("refreshBtn");
@@ -853,10 +863,13 @@
         bindLiveVideoStream(); renderModal(); return;
       }
 
-      const q = searchQuery.trim().toLowerCase();
+      const terms = normalizeSearchText(searchQuery).split(" ").filter(Boolean);
       const feedHtml = state.posts.length ? state.posts.map((p) => {
-        const hay = `${p.author || ""} ${p.text || ""} ${p.category || ""}`.toLowerCase();
-        const hiddenStyle = q && !hay.includes(q) ? ` style="display:none;"` : "";
+        const commentsText = Array.isArray(p.comments) ? p.comments.join(" ") : "";
+        const rawHay = `${p.author || ""} ${p.text || ""} ${p.category || ""} ${p.status || ""} ${commentsText}`;
+        const hay = normalizeSearchText(rawHay);
+        const match = !terms.length || terms.every((t) => hay.includes(t));
+        const hiddenStyle = match ? "" : ` style="display:none;"`;
         const key = String(p.id), liked = likedPostIds.has(key), myVote = voteMap.get(key), shared = sharedPostIds.has(key);
         return `<article class="card" data-search="${esc(hay)}"${hiddenStyle}><div class="row"><div class="user-row user-trigger" onclick="openUserProfileModal('${esc(p.author_id)}', '${esc(p.author)}', '${esc(p.id)}')">${renderAvatar(p.author, getAvatarUrl(p.author_id))}<div><strong>${esc(p.author)}</strong><div class="muted">${esc(p.when)}</div></div></div><span class="badge verified">${esc(p.status)}</span></div><p class="post-text">${esc(p.text)}</p>${p.media_url ? (p.media_type === "video" ? `<div class="media-box"><video src="${esc(p.media_url)}" controls playsinline></video></div>` : `<div class="media-box"><img src="${esc(p.media_url)}" alt="Proof" /></div>`) : ""}<div class="muted">Category: ${esc(p.category)} • ${p.views} views • ${p.shares} shares</div><div class="actions"><button type="button" class="sm ${liked ? "liked" : ""}" onclick="reactPost('${esc(p.id)}', 'fires')">🔥 ${p.fires}</button><button type="button" class="sm ${myVote === "real" ? "voted-real" : ""}" onclick="reactPost('${esc(p.id)}', 'real')">✓ Real (${p.real})</button><button type="button" class="sm ${myVote === "fake" ? "voted-fake" : ""}" onclick="reactPost('${esc(p.id)}', 'fake')">⚠ Fake (${p.fake})</button><button type="button" class="sm ${shared ? "shared" : ""}" onclick="sharePost('${esc(p.id)}')">↗ Share (${p.shares})</button></div></article>`;
       }).join("") : `<div class="card"><div class="muted">No safe posts to display.</div></div>`;
