@@ -122,7 +122,8 @@
       overflow: hidden;
       border: 1px solid rgba(212, 175, 55, 0.35);
       background: radial-gradient(circle at top, rgba(212, 175, 55, 0.18), #07080a 70%);
-      min-height: 460px;
+      min-height: 220px;
+      margin-bottom: 14px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -136,6 +137,7 @@
       width: 100vw;
       height: 100dvh;
       min-height: 100dvh;
+      margin-bottom: 0;
       background: transparent;
       overflow: hidden;
       pointer-events: none;
@@ -203,6 +205,31 @@
     .live-hud-bottom::-webkit-scrollbar { display: none; }
     .live-hud-bottom .actions { margin: 0; flex-wrap: nowrap; gap: 6px; }
     .live-hud-bottom button { flex: 0 0 auto; padding: 6px 9px; font-size: 11px; white-space: nowrap; }
+
+    /* Non-fullscreen flow (Exit Full) — prevent fixed overlap */
+    .live-studio:not(.fullscreen) .live-hud-top,
+    .live-studio:not(.fullscreen) .live-host-strip,
+    .live-studio:not(.fullscreen) .live-gift-banner,
+    .live-studio:not(.fullscreen) .live-chat-overlay,
+    .live-studio:not(.fullscreen) .live-hud-bottom {
+      position: relative;
+      top: auto;
+      left: auto;
+      right: auto;
+      bottom: auto;
+      margin: 8px 12px;
+      background: var(--panel-2);
+      border-radius: 12px;
+    }
+    .live-studio:not(.fullscreen) .live-hud-top {
+      background: transparent;
+      margin: 10px 12px 0;
+      padding: 0;
+    }
+    .live-studio:not(.fullscreen) .live-hud-bottom {
+      margin: 0 12px 12px;
+    }
+
     .live-chip {
       display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
       font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.84);
@@ -642,7 +669,7 @@
                 </div>
                 <div class="actions" style="margin:0;flex-wrap:nowrap;">${currentUser && stageSession.host_id !== currentUser.id ? `<button type="button" class="sm ${hostFollowing ? "following" : "primary"}" onclick="toggleFollow('${esc(stageSession.host_id)}')">${hostFollowing ? "Following ✓" : "+ Follow"}</button><button type="button" class="sm" onclick="openPrivateChatWith('${esc(stageSession.host_id)}')">✉ DM</button>` : ""}</div>
               </div>
-              ${!hasLiveVideo ? `<div class="live-fallback-stage"><div style="font-size:18px;font-weight:800;">${esc(stageSession.title)}</div><span class="badge live">${esc(cameraStatusNote || (isMyStage ? "CAMERA OFF / AUDIO MODE" : "CONNECTED TO ROOM"))}</span>${isMyStage ? `<button type="button" class="sm primary" onclick="retryLiveCamera()">Enable / Retry Camera</button>` : ""}</div>` : ""}
+              ${!hasLiveVideo && liveFullscreen ? `<div class="live-fallback-stage"><div style="font-size:18px;font-weight:800;">${esc(stageSession.title)}</div><span class="badge live">${esc(cameraStatusNote || (isMyStage ? "CAMERA OFF / AUDIO MODE" : "CONNECTED TO ROOM"))}</span>${isMyStage ? `<button type="button" class="sm primary" onclick="retryLiveCamera()">Enable / Retry Camera</button>` : ""}</div>` : ""}
               ${liveGiftAlert ? `<div class="live-gift-banner">🎁 ${esc(liveGiftAlert)}</div>` : ""}
               <div class="live-chat-overlay">
                 <div class="live-gift-row">${LIVE_GIFTS.map((g) => `<button type="button" class="sm" onclick="sendLiveGift('${esc(stageSession.id)}', '${esc(g.label)}', ${g.cost})">${esc(g.label)} (${g.cost} AP)</button>`).join("")}</div>
