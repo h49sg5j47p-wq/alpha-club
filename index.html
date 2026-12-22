@@ -100,7 +100,22 @@
     .modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.86); display: flex; align-items: center; justify-content: center; padding: 14px; }
     .modal-card { width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
 
-    /* Live Studio — flicker-free full-bleed overlay */
+    /* Persistent Live Video Layer — never destroyed on render */
+    #persistentLiveVideo {
+      display: none;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      object-fit: cover;
+      background: #050608;
+      z-index: 88;
+      transform: translateZ(0);
+      backface-visibility: hidden;
+    }
+    #persistentLiveVideo.active { display: block; }
+    #persistentLiveVideo.mirror { transform: scaleX(-1) translateZ(0); }
+
     .live-studio {
       position: relative;
       border-radius: 16px;
@@ -121,25 +136,11 @@
       width: 100vw;
       height: 100dvh;
       min-height: 100dvh;
-      background: #050608;
+      background: transparent;
       overflow: hidden;
+      pointer-events: none;
     }
-    .live-studio video {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-      background: #07080a;
-      z-index: 1;
-      transform: translateZ(0);
-      backface-visibility: hidden;
-      will-change: transform;
-    }
-    .live-studio.mirror video {
-      transform: scaleX(-1) translateZ(0);
-    }
+    .live-studio.fullscreen * { pointer-events: auto; }
     .live-fallback-stage {
       position: relative;
       z-index: 2;
@@ -153,163 +154,58 @@
     }
     .live-hud-top {
       position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      top: 0; left: 0; right: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
       background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), transparent);
     }
-    .live-studio:not(.fullscreen) .live-hud-top {
-      position: relative;
-      padding: 12px;
-      background: transparent;
-    }
     .live-host-strip {
       position: fixed;
-      top: calc(56px + env(safe-area-inset-top));
-      left: 12px;
-      right: 12px;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 6px 10px;
-      border-radius: 999px;
-      background: rgba(11, 11, 14, 0.74);
-      border: none;
+      top: calc(56px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 10px; border-radius: 999px;
+      background: rgba(11, 11, 14, 0.76);
     }
     .live-host-strip .avatar { width: 32px; height: 32px; }
     .live-host-strip strong { font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .live-host-strip .muted { font-size: 11px; color: rgba(255, 255, 255, 0.78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .live-studio:not(.fullscreen) .live-host-strip {
-      position: relative;
-      top: auto;
-      left: auto;
-      right: auto;
-      margin: 0 12px;
-      border-radius: 14px;
-    }
     .live-gift-banner {
       position: fixed;
-      top: calc(104px + env(safe-area-inset-top));
-      left: 12px;
-      right: 12px;
-      z-index: 12;
-      padding: 7px 12px;
-      border-radius: 999px;
-      background: rgba(24, 20, 10, 0.9);
-      border: 1px solid rgba(212, 175, 55, 0.65);
-      color: var(--gold);
-      font-size: 12px;
-      font-weight: 700;
-      text-align: center;
-    }
-    .live-studio:not(.fullscreen) .live-gift-banner {
-      position: relative;
-      top: auto;
-      left: auto;
-      right: auto;
-      margin: 8px 12px 0;
+      top: calc(104px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 12;
+      padding: 7px 12px; border-radius: 999px;
+      background: rgba(24, 20, 10, 0.92); border: 1px solid rgba(212, 175, 55, 0.65);
+      color: var(--gold); font-size: 12px; font-weight: 700; text-align: center;
     }
     .live-chat-overlay {
-      position: fixed;
-      left: 10px;
-      right: 10px;
-      bottom: calc(64px + env(safe-area-inset-bottom));
-      z-index: 10;
-      padding: 4px;
-      background: transparent;
-      border: none;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .live-studio:not(.fullscreen) .live-chat-overlay {
-      position: relative;
-      left: auto;
-      right: auto;
-      bottom: auto;
-      margin: 8px 12px;
+      position: fixed; left: 10px; right: 10px; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 10;
+      padding: 4px; display: flex; flex-direction: column; gap: 6px;
     }
     .live-chat-feed {
-      max-height: 110px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 13px;
-      scrollbar-width: none;
-      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%);
-      mask-image: linear-gradient(to bottom, transparent, #000 22%);
+      max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+      font-size: 13px; scrollbar-width: none;
     }
     .live-chat-feed::-webkit-scrollbar { display: none; }
-    .live-chat-feed .comment-item {
-      color: #fff;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
-    }
+    .live-chat-feed .comment-item { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92); }
     .live-chat-overlay input {
-      background: rgba(11, 11, 14, 0.78);
-      border-color: rgba(255, 255, 255, 0.16);
-      padding: 8px 12px;
-      font-size: 13px;
+      background: rgba(11, 11, 14, 0.8); border-color: rgba(255, 255, 255, 0.16);
+      padding: 8px 12px; font-size: 13px;
     }
-    .live-gift-row {
-      display: flex;
-      flex-wrap: nowrap;
-      gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
+    .live-gift-row { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
     .live-gift-row::-webkit-scrollbar { display: none; }
-    .live-gift-row button {
-      flex: 0 0 auto;
-      padding: 5px 9px;
-      font-size: 11px;
-      background: rgba(11, 11, 14, 0.76);
-    }
+    .live-gift-row button { flex: 0 0 auto; padding: 5px 9px; font-size: 11px; background: rgba(11, 11, 14, 0.78); }
     .live-hud-bottom {
-      position: fixed;
-      left: 10px;
-      right: 10px;
-      bottom: calc(10px + env(safe-area-inset-bottom));
-      z-index: 10;
-      margin: 0;
-      padding: 6px 8px;
-      border-radius: 14px;
-      background: rgba(11, 11, 14, 0.82);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
+      position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 10;
+      margin: 0; padding: 6px 8px; border-radius: 14px;
+      background: rgba(11, 11, 14, 0.84); border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
     }
     .live-hud-bottom::-webkit-scrollbar { display: none; }
     .live-hud-bottom .actions { margin: 0; flex-wrap: nowrap; gap: 6px; }
-    .live-hud-bottom button {
-      flex: 0 0 auto;
-      padding: 6px 9px;
-      font-size: 11px;
-      white-space: nowrap;
-    }
-    .live-studio:not(.fullscreen) .live-hud-bottom {
-      position: relative;
-      left: auto;
-      right: auto;
-      bottom: auto;
-      margin: 0 12px 12px;
-    }
+    .live-hud-bottom button { flex: 0 0 auto; padding: 6px 9px; font-size: 11px; white-space: nowrap; }
     .live-chip {
       display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
-      font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.82);
+      font-size: 12px; font-weight: 700; background: rgba(11, 11, 14, 0.84);
       border: 1px solid rgba(255, 255, 255, 0.16); color: var(--text); white-space: nowrap;
     }
     .live-chip.on { background: rgba(220, 38, 38, 0.94); border-color: rgba(254, 202, 202, 0.5); color: #fff; }
@@ -333,6 +229,8 @@
   </style>
 </head>
 <body>
+  <video id="persistentLiveVideo" autoplay muted playsinline></video>
+
   <header>
     <div>
       <div class="brand-title">ALPHA</div>
@@ -444,7 +342,7 @@
       fn(); bindLiveVideoStream();
       requestAnimationFrame(() => { if (Math.abs((window.scrollY || 0) - prevY) > 2) window.scrollTo({ top: prevY, behavior: "instant" }); });
     }
-    function scheduleLiveSync(delay = 1200) {
+    function scheduleLiveSync(delay = 2500) {
       clearTimeout(liveSyncTimer);
       liveSyncTimer = setTimeout(() => {
         loadLiveSessions().then(() => { if (state.tab === "live") renderPreserveScroll(render); });
@@ -594,12 +492,33 @@
         .subscribe(async (status) => { if (status === "SUBSCRIBED") { await ch.track({ user_id: currentUser?.id || null, name: currentProfile?.username || "Viewer", joined_at: Date.now() }); syncCount(); } });
       livePresenceChannel = ch;
     }
-    function stopCameraStream() { if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} }); activeLiveStream = null; } }
+    function stopCameraStream() {
+      if (activeLiveStream) { activeLiveStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} }); activeLiveStream = null; }
+      const v = document.getElementById("persistentLiveVideo");
+      if (v) { v.srcObject = null; v.classList.remove("active", "mirror"); }
+    }
     function bindLiveVideoStream() {
-      const v = document.getElementById("myLiveVideo");
-      if (!v || !activeLiveStream) return;
+      const v = document.getElementById("persistentLiveVideo");
+      if (!v) return;
+      const myLive = liveSessions.find((s) => currentUser && s.host_id === currentUser.id);
+      const stageSession = watchingLiveSession || myLive || null;
+      const isMyStage = Boolean(stageSession && currentUser && stageSession.host_id === currentUser.id);
+      const hasLiveVideo = Boolean(state.tab === "live" && liveFullscreen && isMyStage && activeLiveStream && activeLiveStream.getVideoTracks().length > 0 && liveCamEnabled);
+
+      if (!hasLiveVideo) {
+        v.classList.remove("active");
+        return;
+      }
+      const videoTrack = activeLiveStream.getVideoTracks()[0];
+      if (!videoTrack || videoTrack.readyState === "ended") {
+        retryLiveCamera();
+        return;
+      }
       if (v.srcObject !== activeLiveStream) v.srcObject = activeLiveStream;
-      v.muted = true; v.playsInline = true;
+      v.classList.toggle("mirror", liveFacingMode === "user");
+      v.classList.add("active");
+      v.muted = true;
+      v.playsInline = true;
       if (v.paused) v.play().catch(() => {});
     }
     async function attachCameraStream(facing = "user") {
@@ -706,8 +625,7 @@
 
         content += `
           ${stageSession ? `
-            <div class="live-studio ${liveFullscreen ? "fullscreen" : ""} ${hasLiveVideo && liveFacingMode === "user" ? "mirror" : ""}">
-              ${hasLiveVideo ? `<video id="myLiveVideo" autoplay muted playsinline></video>` : ""}
+            <div class="live-studio ${liveFullscreen ? "fullscreen" : ""}">
               <div class="live-hud-top">
                 <div class="actions" style="margin:0;">
                   <span class="live-chip on"><span class="live-dot"></span> LIVE</span>
@@ -875,8 +793,8 @@
         .on("postgres_changes", { event: "*", schema: "public", table: "post_likes" }, () => loadInteractions().then(() => renderPreserveScroll(render)))
         .on("postgres_changes", { event: "*", schema: "public", table: "post_votes" }, () => loadInteractions().then(() => scheduleSync(400)))
         .on("postgres_changes", { event: "*", schema: "public", table: "post_shares" }, () => loadInteractions().then(() => scheduleSync(400)))
-        .on("postgres_changes", { event: "*", schema: "public", table: "live_sessions" }, () => scheduleLiveSync(1200))
-        .on("postgres_changes", { event: "*", schema: "public", table: "live_likes" }, () => loadInteractions().then(() => scheduleLiveSync(1200)))
+        .on("postgres_changes", { event: "*", schema: "public", table: "live_sessions" }, () => { if (!activeLiveStream) scheduleLiveSync(2500); })
+        .on("postgres_changes", { event: "*", schema: "public", table: "live_likes" }, () => { if (!activeLiveStream) scheduleLiveSync(2500); })
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_chat_messages" }, (p) => { if (watchingLiveSession && String(p.new?.session_id) === String(watchingLiveSession.id)) loadLiveChat(watchingLiveSession.id).then(() => { if (state.tab === "live") renderPreserveScroll(render); }); })
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_gifts" }, (p) => { if (watchingLiveSession && String(p.new?.session_id) === String(watchingLiveSession.id)) { liveGiftAlert = `${p.new.sender_name} sent ${p.new.gift_label}`; if (state.tab === "live") renderPreserveScroll(render); } })
         .subscribe();
